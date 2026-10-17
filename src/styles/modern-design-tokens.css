@@ -1,5 +1,7 @@
 /* Modern 2026 Design System - Enhanced Color Palette */
 
+@reference "tailwindcss";
+
 /* CSS Custom Properties for Dynamic Theming */
 :root {
   /* === MODERN PRIMARY GRADIENTS === */

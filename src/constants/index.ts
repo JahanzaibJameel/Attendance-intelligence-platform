@@ -5,7 +5,7 @@ export const APP_CONFIG = {
   
   // API endpoints (for future backend integration)
   api: {
-    baseUrl: process.env.VITE_API_URL || 'http://localhost:3001/api',
+    baseUrl: import.meta.env.VITE_API_URL || 'http://localhost:3001/api',
     timeout: 10000,
   },
   

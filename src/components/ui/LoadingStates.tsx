@@ -21,9 +21,9 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className={`flex items-center justify-center ${className}`}
+      className={'flex items-center justify-center ' + className}
     >
-      <Loader2 className={`${sizeClasses[size]} animate-spin text-primary-600`} />
+      <Loader2 className={sizeClasses[size] + ' animate-spin'} style={{ color: 'var(--neon-purple)' }} />
     </motion.div>
   );
 };
@@ -40,12 +40,13 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
   className = ''
 }) => {
   return (
-    <div className={`flex flex-col items-center justify-center space-y-3 p-8 ${className}`}>
+    <div className={'flex flex-col items-center justify-center space-y-3 p-8 ' + className}>
       <LoadingSpinner size={size} />
       <motion.p
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="text-sm text-gray-500 dark:text-gray-400 animate-pulse"
+        className="text-sm animate-pulse"
+        style={{ color: 'var(--text-secondary-light)' }}
       >
         {message}
       </motion.p>
@@ -64,11 +65,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
 }) => {
   return (
     <div
-      className={`
-        bg-gray-200 dark:bg-gray-700 rounded
-        ${animate ? 'animate-pulse' : ''}
-        ${className}
-      `}
+      className={'bg-gray-200 dark:bg-gray-700 rounded ' + (animate ? 'animate-pulse ' : '') + className}
     />
   );
 };
@@ -103,10 +100,10 @@ export const TableLoading: React.FC<TableLoadingProps> = ({
           {Array.from({ length: columns }).map((_, colIndex) => (
             <Skeleton
               key={colIndex}
-              className={`
-                ${colIndex === 0 ? 'w-12 h-12 rounded-full' : 'h-4 flex-1'}
-                ${colIndex === columns - 1 ? 'w-20' : ''}
-              `}
+              className={
+                (colIndex === 0 ? 'w-12 h-12 rounded-full' : 'h-4 flex-1') +
+                (colIndex === columns - 1 ? ' w-20' : '')
+              }
             />
           ))}
         </div>
@@ -123,7 +120,7 @@ export const CardLoading: React.FC<CardLoadingProps> = ({
   height = 'h-48' 
 }) => {
   return (
-    <div className={`bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6 ${height}`}>
+    <div       className={'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6 ' + height}>
       <div className="space-y-4">
         <Skeleton className="h-6 w-3/4" />
         <Skeleton className="h-4 w-full" />

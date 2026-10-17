@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { BulkActionsContext } from '../components/bulk/BulkActions';
+import { BulkActionsContext } from '../components/bulk/BulkActionsContext';
 import type { BulkActionsContextType } from '../types/bulk';
 
 export const useBulkActions = (): BulkActionsContextType => {

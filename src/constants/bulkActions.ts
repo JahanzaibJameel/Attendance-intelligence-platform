@@ -7,8 +7,7 @@ export const commonBulkActions: BulkAction[] = [
     id: 'delete',
     label: 'Delete',
     icon: React.createElement(Trash2, { className: "w-4 h-4" }),
-    action: async (ids) => {
-      console.log('Deleting items:', ids);
+    action: async () => {
       // Implement delete logic
     },
     variant: 'danger'
@@ -17,8 +16,7 @@ export const commonBulkActions: BulkAction[] = [
     id: 'export',
     label: 'Export',
     icon: React.createElement(Download, { className: "w-4 h-4" }),
-    action: async (ids) => {
-      console.log('Exporting items:', ids);
+    action: async () => {
       // Implement export logic
     },
     variant: 'secondary'
@@ -27,8 +25,7 @@ export const commonBulkActions: BulkAction[] = [
     id: 'email',
     label: 'Send Email',
     icon: React.createElement(Mail, { className: "w-4 h-4" }),
-    action: async (ids) => {
-      console.log('Sending email for items:', ids);
+    action: async () => {
       // Implement email logic
     },
     variant: 'secondary'

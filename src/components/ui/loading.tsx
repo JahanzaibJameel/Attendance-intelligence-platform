@@ -59,7 +59,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
 // Card Skeleton
 export const CardSkeleton: React.FC<{ className?: string }> = ({ className = '' }) => (
   <motion.div
-    className={`bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-6 ${className}`}
+    className={`bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-4 sm:p-6 ${className}`}
     initial={{ opacity: 0 }}
     animate={{ opacity: 1 }}
     transition={{ duration: 0.3 }}
@@ -86,7 +86,7 @@ export const TableSkeleton: React.FC<{ rows?: number; className?: string }> = ({
         <thead className="bg-gray-50 dark:bg-gray-800">
           <tr>
             {Array.from({ length: 4 }, (_, i) => (
-              <th key={i} className="px-6 py-3 text-left">
+              <th key={i} className="px-3 sm:px-6 py-3 text-left">
                 <Skeleton variant="text" height="16px" />
               </th>
             ))}
@@ -96,7 +96,7 @@ export const TableSkeleton: React.FC<{ rows?: number; className?: string }> = ({
           {Array.from({ length: rows }, (_, i) => (
             <tr key={i} className="hover:bg-gray-50 dark:hover:bg-gray-800">
               {Array.from({ length: 4 }, (_, j) => (
-                <td key={j} className="px-6 py-4">
+                <td key={j} className="px-3 sm:px-6 py-4">
                   <Skeleton variant="text" height="16px" />
                 </td>
               ))}
@@ -111,41 +111,41 @@ export const TableSkeleton: React.FC<{ rows?: number; className?: string }> = ({
 // Dashboard Skeleton
 export const DashboardSkeleton: React.FC = () => (
   <motion.div
-    className="space-y-8"
+    className="space-y-6 sm:space-y-8"
     initial={{ opacity: 0 }}
     animate={{ opacity: 1 }}
     transition={{ duration: 0.5 }}
   >
     {/* Page Header Skeleton */}
-    <div className="flex items-center justify-between">
-      <div className="space-y-2">
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="space-y-2 min-w-0">
         <Skeleton variant="text" width="200px" height="32px" />
-        <Skeleton variant="text" width="300px" height="16px" />
+        <Skeleton variant="text" width="300px" height="16px" className="max-w-full" />
       </div>
-      <div className="flex space-x-3">
-        <Skeleton variant="rectangular" width="120px" height="40px" />
-        <Skeleton variant="rectangular" width="120px" height="40px" />
+      <div className="flex items-center gap-3 w-full sm:w-auto">
+        <Skeleton variant="rectangular" className="flex-1 sm:flex-none sm:w-[120px]" height="40px" />
+        <Skeleton variant="rectangular" className="flex-1 sm:flex-none sm:w-[120px]" height="40px" />
       </div>
     </div>
 
     {/* KPI Cards Skeleton */}
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
       {Array.from({ length: 4 }, (_, i) => (
         <CardSkeleton key={i} />
       ))}
     </div>
 
     {/* Charts Skeleton */}
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
       {Array.from({ length: 2 }, (_, i) => (
         <motion.div
           key={i}
-          className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-6"
+          className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-4 sm:p-6"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.1, duration: 0.3 }}
         >
-          <Skeleton variant="text" width="150px" height="24px" className="mb-6" />
+          <Skeleton variant="text" width="150px" height="24px" className="mb-4 sm:mb-6" />
           <Skeleton variant="rectangular" width="100%" height="250px" />
         </motion.div>
       ))}

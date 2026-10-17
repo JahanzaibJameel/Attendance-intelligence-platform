@@ -1,287 +1,248 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { FileText, Download, Filter, Search, Plus, Eye } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Download, Play, RefreshCw } from 'lucide-react';
+import { AnimatedFade, AnimatedSlideUp } from '../../components/ui/animations';
+import { demoData, allClasses } from '../../services/demoData';
+import { downloadCsv } from '../../utils/csv';
+import { paginate } from '../../services/queryUtils';
+import type { Student } from '../../types';
+
+type ReportType = 'daily' | 'classSummary' | 'studentHistory';
+
+type Row = Array<string | number>;
 
 const ReportsPage: React.FC = () => {
-  const mockReports = [
-    {
-      id: 1,
-      name: 'Monthly Attendance Report',
-      type: 'attendance',
-      period: 'February 2024',
-      generatedBy: 'Admin',
-      generatedAt: '2024-02-28 10:30 AM',
-      size: '2.4 MB',
-      status: 'completed',
-    },
-    {
-      id: 2,
-      name: 'Class Performance Analysis',
-      type: 'analytics',
-      period: 'Q1 2024',
-      generatedBy: 'Mrs. Johnson',
-      generatedAt: '2024-02-25 03:15 PM',
-      size: '1.8 MB',
-      status: 'completed',
-    },
-    {
-      id: 3,
-      name: 'Student Risk Assessment',
-      type: 'risk',
-      period: 'February 2024',
-      generatedBy: 'System',
-      generatedAt: '2024-02-20 09:00 AM',
-      size: '3.1 MB',
-      status: 'completed',
-    },
-    {
-      id: 4,
-      name: 'Weekly Summary',
-      type: 'summary',
-      period: 'Week 8, 2024',
-      generatedBy: 'Auto-generated',
-      generatedAt: '2024-02-18 06:00 PM',
-      size: '856 KB',
-      status: 'completed',
-    },
-  ];
+  const [students, setStudents] = useState<Student[]>([]);
+  const [type, setType] = useState<ReportType>('classSummary');
+  const [classId, setClassId] = useState(allClasses[0]?.id ?? '');
+  const [studentId, setStudentId] = useState('');
+  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'empty'>('idle');
+  const [message, setMessage] = useState('');
+  const [generatedCount, setGeneratedCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [sortCol, setSortCol] = useState<number | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
-  const getReportTypeColor = (type: string) => {
-    const colors: Record<string, string> = {
-      attendance: 'bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-400',
-      analytics: 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400',
-      risk: 'bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-400',
-      summary: 'bg-purple-100 text-purple-800 dark:bg-purple-900/20 dark:text-purple-400',
+  useEffect(() => {
+    let active = true;
+    demoData.listStudents({ pageSize: 100 }).then((p) => {
+      if (!active) return;
+      setStudents(p.items);
+      if (p.items[0]) setStudentId(p.items[0].id);
+    });
+    return () => {
+      active = false;
     };
-    return colors[type] || colors.attendance;
+  }, []);
+
+  const invalidClass = type === 'daily' && !classId;
+  const invalidStudent = type === 'studentHistory' && !studentId;
+  const invalidDate = type === 'daily' && !/^\d{4}-\d{2}-\d{2}$/.test(date);
+
+  const generate = async () => {
+    setStatus('loading');
+    setMessage('');
+    setPage(1);
+    setSortCol(null);
+    try {
+      let nextRows: Row[] = [];
+      if (type === 'daily') {
+        const res = await demoData.reportDaily(classId, date);
+        nextRows = res.rows;
+        setMessage(`Daily attendance for ${date}`);
+      } else if (type === 'classSummary') {
+        nextRows = await demoData.reportClassSummary();
+        setMessage('Class attendance summary (current rates)');
+      } else {
+        const res = await demoData.reportStudentHistory(studentId, 14);
+        nextRows = res ? res.rows : [];
+        setMessage(res ? `Last ${res.rows.length - 1} days for ${res.student.name}` : '');
+      }
+      setRows(nextRows);
+      const dataRows = nextRows.length - 1;
+      if (dataRows <= 0) {
+        setStatus('empty');
+        setMessage(nextRows.length ? 'No records for the selected filters.' : 'No data available.');
+      } else {
+        setStatus('done');
+        setGeneratedCount((c) => c + 1);
+      }
+    } catch {
+      setStatus('empty');
+      setMessage('Could not generate the report.');
+    }
   };
 
+  const sorted = useMemo(() => {
+    if (!rows.length || sortCol == null) return rows;
+    const header = rows[0];
+    const body = rows.slice(1);
+    body.sort((a, b) => {
+      const av = a[sortCol];
+      const bv = b[sortCol];
+      if (typeof av === 'number' && typeof bv === 'number') return av - bv;
+      return String(av).localeCompare(String(bv));
+    });
+    return sortDir === 'desc' ? [header, ...body.reverse()] : [header, ...body];
+  }, [rows, sortCol, sortDir]);
+
+  const pageData = useMemo(() => {
+    if (!sorted.length) return { items: [], page: 1, total: 0, totalPages: 1, pageSize: 10 };
+    return paginate(sorted.slice(1).length ? [sorted[0], ...sorted.slice(1)] : sorted, page, 10);
+  }, [sorted, page]);
+
+  const download = () => {
+    if (rows.length > 1) downloadCsv(`report-${type}-${Date.now()}`, sorted);
+  };
+
+  const toggleSort = (col: number) => {
+    if (sortCol === col) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else { setSortCol(col); setSortDir('asc'); }
+  };
+
+  const header = rows[0] ?? [];
+  const dataRows = rows.slice(1);
+
   return (
-    <div className="p-6 space-y-6">
-      {/* Page Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-slate-100">
-            Reports
-          </h1>
-          <p className="text-slate-600 dark:text-slate-400 mt-1">
-            Generate, view, and manage attendance reports and analytics.
-          </p>
-        </div>
-        <button className="px-4 py-2 bg-gradient-to-r from-primary-500 to-secondary-500 text-white rounded-lg hover:from-primary-600 hover:to-secondary-600 transition-all flex items-center space-x-2">
-          <Plus className="w-4 h-4" />
-          <span>Generate Report</span>
-        </button>
-      </div>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        {[
-          { title: 'Total Reports', value: '247', change: '+18 this month' },
-          { title: 'Generated Today', value: '12', change: 'On track' },
-          { title: 'Scheduled', value: '8', change: 'Auto-reports' },
-          { title: 'Storage Used', value: '1.2 GB', change: '42% of quota' },
-        ].map((stat, index) => (
-          <motion.div
-            key={stat.title}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.1 }}
-            className="bg-white dark:bg-slate-800 rounded-xl p-6 border border-slate-200 dark:border-slate-700"
-          >
-            <h3 className="text-sm font-medium text-slate-600 dark:text-slate-400">
-              {stat.title}
-            </h3>
-            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
-              {stat.value}
-            </p>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              {stat.change}
-            </p>
-          </motion.div>
-        ))}
-      </div>
-
-      {/* Report Generator Panel */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6"
-      >
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">
-          Quick Report Generator
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <select className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg">
-            <option>Report Type</option>
-            <option>Attendance Summary</option>
-            <option>Class Performance</option>
-            <option>Student Analytics</option>
-            <option>Risk Assessment</option>
-          </select>
-          <select className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg">
-            <option>Date Range</option>
-            <option>Last 7 days</option>
-            <option>Last 30 days</option>
-            <option>Last Quarter</option>
-            <option>Custom Range</option>
-          </select>
-          <select className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg">
-            <option>All Classes</option>
-            <option>10A</option>
-            <option>10B</option>
-            <option>11A</option>
-            <option>11B</option>
-          </select>
-          <button className="px-4 py-2 bg-gradient-to-r from-primary-500 to-secondary-500 text-white rounded-lg hover:from-primary-600 hover:to-secondary-600 transition-all flex items-center justify-center space-x-2">
-            <FileText className="w-4 h-4" />
-            <span>Generate</span>
-          </button>
-        </div>
-      </motion.div>
-
-      {/* Filters and Search */}
-      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-white dark:bg-slate-800 rounded-xl p-4 border border-slate-200 dark:border-slate-700">
-        <div className="flex items-center space-x-4 flex-1">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search reports..."
-              className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-slate-100 placeholder-slate-500 dark:placeholder-slate-400 focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-            />
+    <AnimatedFade>
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-6">
+        <AnimatedSlideUp>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-gray-100">Reports</h1>
+              <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400 mt-1">
+                Generate attendance reports from the demo data and export as CSV.
+              </p>
+            </div>
           </div>
-          <button className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-600 transition-colors flex items-center space-x-2">
-            <Filter className="w-4 h-4" />
-            <span>Filters</span>
-          </button>
-        </div>
-        <div className="flex items-center space-x-2">
-          <select className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg">
-            <option>All Types</option>
-            <option>Attendance</option>
-            <option>Analytics</option>
-            <option>Risk</option>
-            <option>Summary</option>
-          </select>
-        </div>
-      </div>
+        </AnimatedSlideUp>
 
-      {/* Reports Table */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden"
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-slate-50 dark:bg-slate-700 border-b border-slate-200 dark:border-slate-600">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                  Report Name
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                  Type
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                  Period
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                  Generated
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                  Size
-                </th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-              {mockReports.map((report, index) => (
-                <motion.tr
-                  key={report.id}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: index * 0.05 }}
-                  className="hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-                >
-                  <td className="px-6 py-4">
-                    <div className="flex items-center">
-                      <FileText className="w-5 h-5 text-slate-400 mr-3" />
-                      <div>
-                        <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {report.name}
-                        </div>
-                        <div className="text-sm text-slate-500 dark:text-slate-400">
-                          by {report.generatedBy}
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={`px-2 py-1 text-xs font-medium rounded-full ${getReportTypeColor(report.type)}`}>
-                      {report.type}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100">
-                    {report.period}
-                  </td>
-                  <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
-                    {report.generatedAt}
-                  </td>
-                  <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100">
-                    {report.size}
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    <div className="flex items-center justify-end space-x-2">
-                      <button className="p-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors">
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      <button className="p-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors">
-                        <Download className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </td>
-                </motion.tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </motion.div>
-
-      {/* Scheduled Reports */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6"
-      >
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">
-          Scheduled Reports
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[
-            { name: 'Weekly Attendance Summary', schedule: 'Every Monday, 6:00 AM', nextRun: '2024-03-04 06:00 AM' },
-            { name: 'Monthly Performance Report', schedule: '1st of each month, 8:00 AM', nextRun: '2024-03-01 08:00 AM' },
-            { name: 'Quarterly Analytics', schedule: 'Last day of quarter, 5:00 PM', nextRun: '2024-03-31 05:00 PM' },
-            { name: 'Risk Assessment Update', schedule: 'Every Friday, 9:00 AM', nextRun: '2024-03-01 09:00 AM' },
-          ].map((scheduled, index) => (
-            <div key={index} className="p-4 border border-slate-200 dark:border-slate-700 rounded-lg">
-              <div className="flex items-center justify-between mb-2">
-                <h4 className="font-medium text-slate-900 dark:text-slate-100">
-                  {scheduled.name}
-                </h4>
-                <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+        <AnimatedSlideUp delay={0.05}>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+            {[
+              { label: 'Generated this session', value: generatedCount },
+              { label: 'Classes', value: allClasses.length },
+              { label: 'Students', value: students.length },
+              { label: 'Report rows', value: dataRows.length },
+            ].map((s) => (
+              <div key={s.label} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-4 sm:p-6">
+                <p className="text-sm text-gray-600 dark:text-gray-400">{s.label}</p>
+                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100 mt-1">{s.value}</p>
               </div>
-              <div className="text-sm text-slate-600 dark:text-slate-400">
-                <div>Schedule: {scheduled.schedule}</div>
-                <div>Next run: {scheduled.nextRun}</div>
+            ))}
+          </div>
+        </AnimatedSlideUp>
+
+        <AnimatedSlideUp delay={0.1}>
+          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 sm:p-6">
+            <h2 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Report generator</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div>
+                <label htmlFor="rep-type" className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">Report type</label>
+                <select id="rep-type" value={type} onChange={(e) => setType(e.target.value as ReportType)} className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100">
+                  <option value="classSummary">Class summary</option>
+                  <option value="daily">Daily attendance</option>
+                  <option value="studentHistory">Student history</option>
+                </select>
+              </div>
+
+              {type === 'daily' && (
+                <div>
+                  <label htmlFor="rep-class" className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">Class</label>
+                  <select id="rep-class" value={classId} onChange={(e) => setClassId(e.target.value)} className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100">
+                    {allClasses.map((c) => (
+                      <option key={c.id} value={c.id}>Grade {c.grade}-{c.section}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {type === 'daily' && (
+                <div>
+                  <label htmlFor="rep-date" className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">Date</label>
+                  <input id="rep-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100" />
+                </div>
+              )}
+              {type === 'studentHistory' && (
+                <div>
+                  <label htmlFor="rep-student" className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">Student</label>
+                  <select id="rep-student" value={studentId} onChange={(e) => setStudentId(e.target.value)} className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100">
+                    {students.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name} ({s.rollNumber})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="flex items-end gap-2">
+                <button onClick={generate} disabled={status === 'loading' || invalidClass || invalidStudent || invalidDate} className="flex-1 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 inline-flex items-center justify-center gap-2">
+                  <Play className="w-4 h-4" aria-hidden="true" /> Generate
+                </button>
+                <button onClick={download} disabled={dataRows.length === 0} className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 inline-flex items-center gap-2">
+                  <Download className="w-4 h-4" aria-hidden="true" /> CSV
+                </button>
               </div>
             </div>
-          ))}
-        </div>
-      </motion.div>
-    </div>
+            {(invalidClass || invalidStudent || invalidDate) && (
+              <p className="mt-3 text-sm text-danger-600 dark:text-danger-400">Please complete the selected report's fields.</p>
+            )}
+          </div>
+        </AnimatedSlideUp>
+
+        <AnimatedSlideUp delay={0.15}>
+          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden">
+            <div className="px-4 sm:px-6 py-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+              <h2 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100">Preview</h2>
+              {status === 'done' && (
+                <button onClick={() => { setRows([]); setStatus('idle'); setMessage(''); }} className="text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 inline-flex items-center gap-1">
+                  <RefreshCw className="w-4 h-4" aria-hidden="true" /> Clear
+                </button>
+              )}
+            </div>
+
+            {status === 'idle' && <div className="p-12 text-center text-gray-600 dark:text-gray-400">Choose a report and click Generate.</div>}
+            {status === 'loading' && <div className="p-12 text-center text-gray-600 dark:text-gray-400">Generating…</div>}
+            {status === 'empty' && <div className="p-12 text-center text-gray-600 dark:text-gray-400" role="status">{message || 'No data available.'}</div>}
+
+            {status === 'done' && (
+              <>
+                {message && <p className="px-4 sm:px-6 pt-4 text-sm text-gray-600 dark:text-gray-400">{message}</p>}
+                <div className="overflow-x-auto">
+                  <table className="min-w-full">
+                    <thead className="bg-gray-50 dark:bg-gray-800">
+                      <tr>
+                        {header.map((h, i) => (
+                          <th key={i} onClick={() => toggleSort(i)} className="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-600 dark:text-gray-400 uppercase tracking-wider cursor-pointer select-none">
+                            {String(h)}{sortCol === i ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+                      {pageData.items.slice(1).map((row, ri) => (
+                        <tr key={ri} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+                          {row.map((cell, ci) => (
+                            <td key={ci} className="px-3 sm:px-6 py-4 text-sm text-gray-900 dark:text-gray-100">{String(cell)}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="px-4 sm:px-6 py-4 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between">
+                  <span className="text-sm text-gray-600 dark:text-gray-400">{dataRows.length} rows</span>
+                  <div className="flex items-center gap-2">
+                    <button disabled={pageData.page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="px-3 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg disabled:opacity-50">Prev</button>
+                    <span className="text-sm text-gray-700 dark:text-gray-300">Page {pageData.page} / {pageData.totalPages}</span>
+                    <button disabled={pageData.page >= pageData.totalPages} onClick={() => setPage((p) => p + 1)} className="px-3 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg disabled:opacity-50">Next</button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </AnimatedSlideUp>
+      </div>
+    </AnimatedFade>
   );
 };
 

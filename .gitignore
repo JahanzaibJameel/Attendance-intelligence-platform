@@ -22,3 +22,11 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+test-results/
+playwright-report/
+.tmp/
+
+# Build caches
+tsconfig.tsbuildinfo
+*.tsbuildinfo

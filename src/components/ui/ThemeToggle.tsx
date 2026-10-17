@@ -30,11 +30,11 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
 
   if (variant === 'dropdown') {
     return (
-      <div className={`relative ${className}`}>
+      <div className={'relative ' + className}>
         <select
           value={theme}
           onChange={(e) => setTheme(e.target.value as Theme)}
-          className="w-full px-3 py-2 text-sm font-medium bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-700 dark:text-gray-300 focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all"
+          className={'w-full px-3 py-2 text-sm font-medium rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 appearance-none cursor-pointer'}
         >
           <option value="light" className="flex items-center">
             ☀️ Light
@@ -70,23 +70,14 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
     setTheme(themes[nextIndex]);
   };
 
+  const btnClass = sizeClasses[size] + ' rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 transition-all duration-200 ' + className;
+
   return (
     <button
       onClick={cycleTheme}
-      className={`
-        ${sizeClasses[size]}
-        rounded-lg 
-        bg-white dark:bg-gray-800 
-        border border-gray-200 dark:border-gray-700
-        text-gray-500 dark:text-gray-400
-        hover:bg-gray-50 dark:hover:bg-gray-700
-        hover:text-gray-700 dark:hover:text-gray-300
-        focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2
-        transition-all duration-200
-        ${className}
-      `}
-      title={`Current theme: ${theme}. Click to cycle themes.`}
-      aria-label={`Theme toggle. Current theme: ${theme}`}
+      className={btnClass}
+      title={'Current theme: ' + theme + '. Click to cycle themes.'}
+      aria-label={'Theme toggle. Current theme: ' + theme}
     >
       {getIcon()}
     </button>

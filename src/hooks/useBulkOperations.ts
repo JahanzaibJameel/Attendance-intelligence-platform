@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { BulkActionsContext } from '../components/bulk/BulkActions';
+import { BulkActionsContext } from '../components/bulk/BulkActionsContext';
 
 export const useBulkOperations = <T extends { id: string }>(items: T[]) => {
   const context = useContext(BulkActionsContext);

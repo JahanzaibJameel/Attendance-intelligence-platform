@@ -7,6 +7,21 @@ interface AppProviderProps {
   children: ReactNode;
 }
 
+// Read persisted session synchronously so routing guards have the correct
+// auth state on the very first render (avoids a redirect race on deep links / refresh).
+const readStoredUser = (): User | null => {
+  try {
+    const stored = localStorage.getItem('user');
+    return stored ? (JSON.parse(stored) as User) : null;
+  } catch {
+    return null;
+  }
+};
+
+const readStoredAuth = (): boolean => {
+  return localStorage.getItem('isAuthenticated') === 'true';
+};
+
 // Demo users for testing
 const demoUsers: Record<string, { password: string; user: User }> = {
   'admin@example.com': {
@@ -36,8 +51,8 @@ const demoUsers: Record<string, { password: string; user: User }> = {
 };
 
 export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [user, setUser] = useState<User | null>(readStoredUser);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => readStoredAuth() && !!readStoredUser());
   const [isLoading, setIsLoading] = useState(false);
 
   const login = async (email: string, password: string): Promise<void> => {
@@ -79,24 +94,6 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
       localStorage.setItem('user', JSON.stringify(updatedUser));
     }
   };
-
-  // Check for existing session on mount
-  React.useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    const storedAuth = localStorage.getItem('isAuthenticated');
-    
-    if (storedUser && storedAuth === 'true') {
-      try {
-        const parsedUser = JSON.parse(storedUser);
-        setUser(parsedUser);
-        setIsAuthenticated(true);
-      } catch {
-        // Clear invalid stored data
-        localStorage.removeItem('user');
-        localStorage.removeItem('isAuthenticated');
-      }
-    }
-  }, []);
 
   const appContext: AppContextType = {
     user,

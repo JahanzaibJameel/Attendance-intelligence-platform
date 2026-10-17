@@ -3,13 +3,8 @@ import { BrowserRouter as Router } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 
-// Import design tokens (must be first)
-import './styles/design-tokens.css';
-import './styles/dark-mode.css';
-
 // Layout Components
 import AppRoutes from './routing/AppRoutes';
-import ModernNavigation from './components/layout/ModernNavigation';
 
 // Components
 import { ErrorBoundary as AppErrorBoundary } from './components/error/ErrorBoundary';
@@ -19,9 +14,9 @@ import { AppProvider } from './context/AppContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ResponsiveProvider } from './components/responsive/ResponsiveProvider';
 import { PWAProvider } from './utils/pwa';
-import { GamificationProvider } from './components/gamification/GamificationProvider';
+import { GamificationProvider } from './components/gamification/GamificationContext';
 import { AnalyticsProvider } from './components/analytics/AdvancedAnalytics';
-import { BulkActionsProvider } from './components/bulk/BulkActions';
+import { BulkActionsProvider } from './components/bulk/BulkActionsContext';
 
 // Create optimized QueryClient with production-ready configuration
 const queryClient = new QueryClient({
@@ -84,13 +79,8 @@ function App() {
                 <GamificationProvider userId="current-user">
                   <AnalyticsProvider>
                     <BulkActionsProvider>
-                      <Router>
-                        <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-purple-50 dark:from-gray-900 dark:via-slate-900 dark:to-purple-900 transition-colors duration-200">
-                          <ModernNavigation />
-                          <main className="pt-16">
-                            <AppRoutes />
-                          </main>
-                        </div>
+                      <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                        <AppRoutes />
                       </Router>
 
                       {/* Global Toast Notifications */}

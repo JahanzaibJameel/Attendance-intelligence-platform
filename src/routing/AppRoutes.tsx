@@ -1,6 +1,5 @@
 import React, { Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
 
 // Layout Components
 import AppLayout from '../layout/AppLayout';
@@ -15,6 +14,14 @@ const DashboardPage = React.lazy(() => import('../pages/dashboard/DashboardPage'
 const AnalyticsPage = React.lazy(() => import('../pages/analytics/AnalyticsPage'));
 const StudentsPage = React.lazy(() => import('../pages/students/StudentsPage'));
 const StudentDetailPage = React.lazy(() => import('../pages/students/StudentDetailPage'));
+const TeachersPage = React.lazy(() => import('../pages/teachers/TeachersPage'));
+const TeacherDetailPage = React.lazy(() => import('../pages/teachers/TeacherDetailPage'));
+const AttendancePage = React.lazy(() => import('../pages/attendance/AttendancePage'));
+const SubjectsPage = React.lazy(() => import('../pages/academics/SubjectsPage'));
+const TimetablePage = React.lazy(() => import('../pages/academics/TimetablePage'));
+const UsersPage = React.lazy(() => import('../pages/users/UsersPage'));
+const AcademicPage = React.lazy(() => import('../pages/academics/AcademicPage'));
+const NotificationsPage = React.lazy(() => import('../pages/notifications/NotificationsPage'));
 const ClassesPage = React.lazy(() => import('../pages/classes/ClassesPage'));
 const AlertsPage = React.lazy(() => import('../pages/alerts/AlertsPage'));
 const ReportsPage = React.lazy(() => import('../pages/reports/ReportsPage'));
@@ -25,28 +32,16 @@ const NotFoundPage = React.lazy(() => import('../pages/NotFoundPage'));
 // Loading Component
 const PageLoading: React.FC = () => (
   <div className="min-h-screen flex items-center justify-center">
-    <motion.div
-      initial={{ opacity: 0, scale: 0.8 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.3 }}
-      className="flex flex-col items-center space-y-4"
-    >
+    <div className="flex flex-col items-center space-y-4 animate-fade-in">
       <div className="w-12 h-12 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin"></div>
       <p className="text-gray-600 dark:text-gray-400 animate-pulse">Loading...</p>
-    </motion.div>
+    </div>
   </div>
 );
 
 // Animation Wrapper
 const AnimatedPage: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, y: -20 }}
-    transition={{ duration: 0.3, ease: "easeInOut" }}
-  >
-    {children}
-  </motion.div>
+  <div className="animate-slide-up">{children}</div>
 );
 
 const AppRoutes: React.FC = () => {
@@ -127,6 +122,28 @@ const AppRoutes: React.FC = () => {
           </ProtectedRoute>
         } />
 
+        {/* Users & Roles - Admin only */}
+        <Route path="users" element={
+          <ProtectedRoute requiredRole="admin">
+            <Suspense fallback={<PageLoading />}>
+              <AnimatedPage>
+                <UsersPage />
+              </AnimatedPage>
+            </Suspense>
+          </ProtectedRoute>
+        } />
+
+        {/* Academic Administration - Admin only */}
+        <Route path="academics" element={
+          <ProtectedRoute requiredRole="admin">
+            <Suspense fallback={<PageLoading />}>
+              <AnimatedPage>
+                <AcademicPage />
+              </AnimatedPage>
+            </Suspense>
+          </ProtectedRoute>
+        } />
+
         {/* Alerts - All authenticated users */}
         <Route path="alerts" element={
           <Suspense fallback={<PageLoading />}>
@@ -134,6 +151,70 @@ const AppRoutes: React.FC = () => {
               <AlertsPage />
             </AnimatedPage>
           </Suspense>
+        } />
+
+        {/* Attendance register - Admin and Teacher only */}
+        <Route path="attendance" element={
+          <ProtectedRoute requiredRole="admin">
+            <Suspense fallback={<PageLoading />}>
+              <AnimatedPage>
+                <AttendancePage />
+              </AnimatedPage>
+            </Suspense>
+          </ProtectedRoute>
+        } />
+
+        {/* Teachers - Admin and Teacher only */}
+        <Route path="teachers" element={
+          <ProtectedRoute requiredRole="admin">
+            <Suspense fallback={<PageLoading />}>
+              <AnimatedPage>
+                <TeachersPage />
+              </AnimatedPage>
+            </Suspense>
+          </ProtectedRoute>
+        } />
+
+        {/* Teacher Detail - Admin and Teacher only */}
+        <Route path="teachers/:id" element={
+          <ProtectedRoute requiredRole="admin">
+            <Suspense fallback={<PageLoading />}>
+              <AnimatedPage>
+                <TeacherDetailPage />
+              </AnimatedPage>
+            </Suspense>
+          </ProtectedRoute>
+        } />
+
+        {/* Notifications - All authenticated users */}
+        <Route path="notifications" element={
+          <Suspense fallback={<PageLoading />}>
+            <AnimatedPage>
+              <NotificationsPage />
+            </AnimatedPage>
+          </Suspense>
+        } />
+
+        {/* Subjects - Admin and Teacher only */}
+        <Route path="subjects" element={
+          <ProtectedRoute requiredRole="admin">
+            <Suspense fallback={<PageLoading />}>
+              <AnimatedPage>
+                <SubjectsPage />
+              </AnimatedPage>
+            </Suspense>
+          </ProtectedRoute>
+        } />
+
+        {/* Timetable - Admin and Teacher only */}
+        <Route path="timetable" element={
+          <ProtectedRoute requiredRole="admin">
+            <Suspense fallback={<PageLoading />}>
+              <AnimatedPage>
+                <TimetablePage />
+              </AnimatedPage>
+            </Suspense>
+          </ProtectedRoute>
         } />
 
         {/* Reports - Admin and Teacher only */}

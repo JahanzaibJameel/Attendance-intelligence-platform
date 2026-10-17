@@ -88,9 +88,9 @@ export default function HeatMapComponent({
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-lg p-6" style={{ minHeight: height }}>
+    <div className="bg-white dark:bg-gray-900 rounded-xl shadow-lg p-4 sm:p-6" style={{ minHeight: height }}>
       {title && (
-        <h3 className="text-lg font-bold text-gray-800 mb-4">{title}</h3>
+        <h3 className="text-lg font-bold text-gray-800 dark:text-gray-100 mb-4">{title}</h3>
       )}
       
       <div className="overflow-x-auto">
@@ -98,7 +98,7 @@ export default function HeatMapComponent({
           {/* Day labels */}
           <div className="flex flex-col gap-1 mr-2">
             {['Mon', 'Wed', 'Fri'].map(day => (
-              <div key={day} className="h-4 text-xs text-gray-500 text-right pr-2">
+              <div key={day} className="h-4 text-xs text-gray-500 dark:text-gray-400 text-right pr-2">
                 {day}
               </div>
             ))}
@@ -111,7 +111,7 @@ export default function HeatMapComponent({
                 {/* Month label for first week of month */}
                 {weekIndex === 0 || 
                  new Date(week[0]).getMonth() !== new Date(weeks[weekIndex - 1][0]).getMonth() ? (
-                  <div className="text-xs text-gray-500 text-center h-4">
+                  <div className="text-xs text-gray-500 dark:text-gray-400 text-center h-4">
                     {getMonthName(week[0])}
                   </div>
                 ) : (
@@ -139,7 +139,7 @@ export default function HeatMapComponent({
 
         {/* Legend */}
         <div className="flex items-center justify-end gap-2 mt-4">
-          <span className="text-xs text-gray-500">Less</span>
+          <span className="text-xs text-gray-500 dark:text-gray-400">Less</span>
           {Object.values(colorScale).map((color, index) => (
             <div
               key={index}
@@ -147,7 +147,7 @@ export default function HeatMapComponent({
               style={{ backgroundColor: color }}
             />
           ))}
-          <span className="text-xs text-gray-500">More</span>
+          <span className="text-xs text-gray-500 dark:text-gray-400">More</span>
         </div>
       </div>
     </div>

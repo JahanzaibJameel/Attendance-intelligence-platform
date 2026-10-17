@@ -119,6 +119,12 @@ export const AttendanceTrendChart: React.FC<AttendanceTrendChartProps> = ({
     }
   };
 
+  const wrapRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    // The Chart.js canvas is decorative here; expose a labelled image region instead.
+    wrapRef.current?.querySelector('canvas')?.setAttribute('aria-hidden', 'true');
+  }, [data]);
+
   return (
     <motion.div
       className={`bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-6 ${className}`}
@@ -126,7 +132,12 @@ export const AttendanceTrendChart: React.FC<AttendanceTrendChartProps> = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5 }}
     >
-      <div className="h-80">
+      <div
+        ref={wrapRef}
+        className="h-80"
+        role="img"
+        aria-label={`Attendance trends chart over ${data.labels.length} periods`}
+      >
         <Line data={data} options={options} />
       </div>
     </motion.div>
@@ -379,7 +390,7 @@ export const WeeklyPatternHeatmap: React.FC<WeeklyPatternHeatmapProps> = ({
           <div className="flex mb-2">
             <div className="w-12"></div>
             {hours.map(hour => (
-              <div key={hour} className="w-8 text-xs text-center text-gray-500 dark:text-gray-400">
+              <div key={hour} className="w-8 text-xs text-center text-gray-600 dark:text-gray-400">
                 {hour}
               </div>
             ))}
@@ -483,7 +494,7 @@ export const StudentPerformanceGauge: React.FC<StudentPerformanceGaugeProps> = (
               <div className={`text-2xl font-bold ${getColor()}`}>
                 {Math.round(percentage)}%
               </div>
-              <div className="text-xs text-gray-500 dark:text-gray-400">
+              <div className="text-xs text-gray-600 dark:text-gray-400">
                 {value}/{max}
               </div>
             </div>

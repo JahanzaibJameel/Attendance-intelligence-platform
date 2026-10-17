@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { Eye, EyeOff, Mail, Lock, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp } from '../../hooks/useApp';
@@ -30,12 +29,7 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5 }}
-      className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl p-8 border border-slate-200/50 dark:border-slate-700/50"
-    >
+    <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl p-6 sm:p-8 border border-slate-200/50 dark:border-slate-700/50 w-full max-w-md mx-auto animate-fade-in">
       {/* Logo and Title */}
       <div className="text-center mb-8">
         <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-primary-500 to-secondary-500 rounded-2xl mb-4">
@@ -89,6 +83,9 @@ const LoginPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              title={showPassword ? 'Hide password' : 'Show password'}
               className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
             >
               {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -143,7 +140,7 @@ const LoginPage: React.FC = () => {
           <div>Student: student@example.com (Password: 123456)</div>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 };
 

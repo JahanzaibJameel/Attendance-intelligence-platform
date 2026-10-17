@@ -4,7 +4,6 @@ import App from './App.tsx'
 
 // Import design tokens (must be first)
 import './styles/design-tokens.css'
-import './styles/dark-mode.css'
 import './styles/index.css'
 
 // Initialize theme before rendering
@@ -17,14 +16,11 @@ const initializeTheme = () => {
   // Set initial theme based on localStorage or system preference
   const savedTheme = localStorage.getItem('theme');
   const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  
-  if (savedTheme) {
-    html.classList.add(savedTheme === 'dark' ? 'dark' : 'light');
-  } else if (systemPrefersDark) {
-    html.classList.add('dark');
-  } else {
-    html.classList.add('light');
-  }
+
+  // Resolve the effective theme up-front to avoid a wrong-theme flash on load
+  const useDark = savedTheme === 'dark' || (!savedTheme && systemPrefersDark) || savedTheme === 'system' && systemPrefersDark;
+  html.classList.add(useDark ? 'dark' : 'light');
+  html.classList.remove(useDark ? 'light' : 'dark');
 }
 
 // Initialize theme before app renders

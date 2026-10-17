@@ -83,6 +83,32 @@ export interface AttendanceRecord extends BaseEntity {
 
 export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused' | 'holiday' | 'Present' | 'Absent' | 'Late' | 'Holiday';
 
+// Teacher types
+export interface Teacher {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  subject: string;
+  department: string;
+  status: 'active' | 'inactive';
+  classesCount: number;
+  joinedDate: string;
+  avatar?: string;
+}
+
+// Notification types
+export type NotificationType = 'attendance' | 'alert' | 'system' | 'report';
+export interface Notification {
+  id: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  timestamp: string;
+  read: boolean;
+  link?: string;
+}
+
 // Analytics and Reporting types
 export interface AttendanceAnalytics {
   totalStudents: number;

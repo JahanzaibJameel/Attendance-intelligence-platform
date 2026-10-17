@@ -1,50 +1,34 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { GraduationCap, Users, Calendar, TrendingUp, Plus, Search } from 'lucide-react';
+import { demoData } from '../../services/demoData';
+import type { Teacher } from '../../types';
 
 const ClassesPage: React.FC = () => {
-  const mockClasses = [
-    {
-      id: 1,
-      name: '10A',
-      teacher: 'Mrs. Sarah Johnson',
-      students: 32,
-      attendance: '94%',
-      performance: 'A',
-      room: 'Room 101',
-      schedule: 'Mon-Fri 8:00 AM',
-    },
-    {
-      id: 2,
-      name: '10B',
-      teacher: 'Mr. Michael Brown',
-      students: 30,
-      attendance: '88%',
-      performance: 'B+',
-      room: 'Room 102',
-      schedule: 'Mon-Fri 9:00 AM',
-    },
-    {
-      id: 3,
-      name: '11A',
-      teacher: 'Mrs. Emily Davis',
-      students: 28,
-      attendance: '96%',
-      performance: 'A-',
-      room: 'Room 201',
-      schedule: 'Mon-Fri 10:00 AM',
-    },
-    {
-      id: 4,
-      name: '11B',
-      teacher: 'Mr. James Wilson',
-      students: 31,
-      attendance: '91%',
-      performance: 'B',
-      room: 'Room 202',
-      schedule: 'Mon-Fri 11:00 AM',
-    },
-  ];
+  interface MappedClass {
+    id: string;
+    name: string;
+    grade: string;
+    section: string;
+    teacherId?: string;
+    totalStudents: number;
+    academicYear: string;
+    capacity: number;
+    currentEnrollment: number;
+    status: string;
+    createdAt: string;
+    updatedAt: string;
+    teacher?: string;
+    studentsCount?: number;
+    performance?: string;
+    attendance?: string;
+    room?: string;
+    schedule?: string;
+  }
+
+  const [classes, setClasses] = useState<MappedClass[]>([]);
+  const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const getPerformanceColor = (performance: string) => {
     const colors: Record<string, string> = {
@@ -57,6 +41,34 @@ const ClassesPage: React.FC = () => {
     };
     return colors[performance] || colors.B;
   };
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      const [classList, teacherList] = await Promise.all([
+        demoData.listClasses(),
+        demoData.listTeachers(),
+      ]);
+      if (!active) return;
+      const mapped = classList.map((c) => {
+        const t = teacherList.find((x) => x.id === c.teacherId);
+        return {
+          ...c,
+          teacher: t?.name,
+          studentsCount: c.totalStudents ?? c.currentEnrollment,
+          performance: 'B',
+          attendance: '--',
+          room: c.schedule?.[0]?.room,
+          schedule: c.schedule?.[0] ? `${c.schedule[0].day} ${c.schedule[0].startTime}-${c.schedule[0].endTime}` : '--',
+        };
+      });
+      setClasses(mapped);
+      setTeachers(teacherList);
+      setLoading(false);
+    };
+    load();
+    return () => { active = false; };
+  }, []);
 
   return (
     <div className="p-6 space-y-6">
@@ -115,32 +127,44 @@ const ClassesPage: React.FC = () => {
           />
         </div>
         <div className="flex items-center space-x-2">
-          <select className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg">
-            <option>All Teachers</option>
-            <option>Mrs. Johnson</option>
-            <option>Mr. Brown</option>
-            <option>Mrs. Davis</option>
+          <select aria-label="Filter by teacher" className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg">
+            <option value="">All Teachers</option>
+            {teachers.map((t) => (
+              <option key={t.id} value={t.name}>{t.name}</option>
+            ))}
           </select>
         </div>
       </div>
 
       {/* Classes Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {mockClasses.map((classItem, index) => (
-          <motion.div
-            key={classItem.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.1 }}
-            className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden hover:shadow-lg transition-shadow"
-          >
+        {loading ? (
+          <div className="col-span-full flex items-center justify-center py-12 text-sm text-slate-600 dark:text-slate-400">
+            Loading classes...
+          </div>
+        ) : classes.length === 0 ? (
+          <div className="col-span-full flex flex-col items-center justify-center py-12 text-center text-slate-600 dark:text-slate-400">
+            <GraduationCap className="w-12 h-12 mb-4 opacity-60" aria-hidden="true" />
+            <h3 className="text-lg font-medium mb-1">No classes found</h3>
+            <p className="text-sm">No classes are available in the system yet.</p>
+          </div>
+        ) : (
+          <div>
+            {classes.map((classItem, index) => (
+              <motion.div
+                key={classItem.id}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1 }}
+                className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden hover:shadow-lg transition-shadow"
+              >
             {/* Class Header */}
             <div className="p-6 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center justify-between mb-4">
                 <div className="w-12 h-12 bg-gradient-to-br from-primary-500 to-secondary-500 rounded-lg flex items-center justify-center">
                   <GraduationCap className="w-6 h-6 text-white" />
                 </div>
-                <span className={`px-2 py-1 text-xs font-medium rounded-full ${getPerformanceColor(classItem.performance)}`}>
+                <span className={`px-2 py-1 text-xs font-medium rounded-full ${getPerformanceColor(classItem.performance ?? 'B')}`}>
                   {classItem.performance}
                 </span>
               </div>
@@ -160,7 +184,7 @@ const ClassesPage: React.FC = () => {
                   <span className="text-sm text-slate-600 dark:text-slate-400">Students</span>
                 </div>
                 <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                  {classItem.students}
+                  {classItem.studentsCount ?? classItem.totalStudents ?? classItem.currentEnrollment ?? 0}
                 </span>
               </div>
 
@@ -170,7 +194,7 @@ const ClassesPage: React.FC = () => {
                   <span className="text-sm text-slate-600 dark:text-slate-400">Attendance</span>
                 </div>
                 <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                  {classItem.attendance}
+                  {classItem.attendance ?? '--'}
                 </span>
               </div>
 
@@ -180,14 +204,14 @@ const ClassesPage: React.FC = () => {
                   <span className="text-sm text-slate-600 dark:text-slate-400">Schedule</span>
                 </div>
                 <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                  {classItem.schedule}
+                  {classItem.schedule ?? '--'}
                 </span>
               </div>
 
               <div className="flex items-center justify-between">
                 <span className="text-sm text-slate-600 dark:text-slate-400">Room</span>
                 <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                  {classItem.room}
+                  {classItem.room ?? '--'}
                 </span>
               </div>
             </div>
@@ -204,7 +228,9 @@ const ClassesPage: React.FC = () => {
               </div>
             </div>
           </motion.div>
-        ))}
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

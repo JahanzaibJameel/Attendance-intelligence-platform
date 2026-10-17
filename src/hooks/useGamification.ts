@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { GamificationContext } from '../components/gamification/GamificationProvider';
+import { GamificationContext } from '../components/gamification/GamificationContext';
 import type { GamificationContextType } from '../types/gamification';
 
 export const useGamification = (): GamificationContextType => {

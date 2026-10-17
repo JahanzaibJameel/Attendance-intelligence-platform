@@ -1,6 +1,8 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { Search, Filter, X, Calendar, Users, BookOpen, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { buildActiveFilterChips } from './filterUtils';
+import { demoData } from '../../services/demoData';
 
 // Search and filter types
 export interface SearchFilters {
@@ -47,23 +49,25 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [showFilterPanel, setShowFilterPanel] = useState(false);
+  const [availableClasses, setAvailableClasses] = useState<Array<{ id: string; name: string }>>([]);
+  const [availableStudents, setAvailableStudents] = useState<Array<{ id: string; name: string }>>([]);
+  const [optionsLoading, setOptionsLoading] = useState(true);
 
-  // Mock data for filters
-  const mockClasses = [
-    { id: '1', name: 'Class 10A' },
-    { id: '2', name: 'Class 10B' },
-    { id: '3', name: 'Class 11A' },
-    { id: '4', name: 'Class 11B' },
-    { id: '5', name: 'Class 12A' }
-  ];
-
-  const mockStudents = [
-    { id: '1', name: 'John Doe' },
-    { id: '2', name: 'Jane Smith' },
-    { id: '3', name: 'Mike Johnson' },
-    { id: '4', name: 'Sarah Williams' },
-    { id: '5', name: 'Tom Brown' }
-  ];
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      const [classList, studentList] = await Promise.all([
+        demoData.listClasses(),
+        demoData.listStudents(),
+      ]);
+      if (!active) return;
+      setAvailableClasses(classList.map((c) => ({ id: c.id, name: `Grade ${c.grade}-${c.section}` })));
+      setAvailableStudents(studentList.items.map((s) => ({ id: s.id, name: s.name })));
+      setOptionsLoading(false);
+    };
+    load();
+    return () => { active = false; };
+  }, []);
 
   const handleSearch = useCallback((query: string) => {
     onSearch(query);
@@ -141,7 +145,7 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
               <Filter className="w-4 h-4 mr-2" />
               Filters
               {activeFiltersCount > 0 && (
-                <span className="absolute -top-2 -right-2 w-5 h-5 bg-primary-500 text-white text-xs rounded-full flex items-center justify-center">
+                <span className="absolute -top-2 -right-2 w-5 h-5 bg-primary-600 text-white text-xs rounded-full flex items-center justify-center">
                   {activeFiltersCount}
                 </span>
               )}
@@ -159,24 +163,28 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
               className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-50"
             >
               <div className="p-2">
-                <div className="text-xs text-gray-500 dark:text-gray-400 px-3 py-2">
+                <div className="text-xs text-gray-600 dark:text-gray-400 px-3 py-2">
                   Suggestions
                 </div>
-                {mockStudents
-                  .filter(student => 
-                    student.name.toLowerCase().includes(filters.query.toLowerCase())
-                  )
-                  .slice(0, 5)
-                  .map(student => (
-                    <button
-                      key={student.id}
-                      onClick={() => handleFilterChange('query', student.name)}
-                      className="w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300"
-                    >
-                      <Users className="w-4 h-4 inline mr-2" />
-                      {student.name}
-                    </button>
-                  ))}
+                {optionsLoading ? (
+                  <div className="text-sm text-gray-600 dark:text-gray-400">Loading students...</div>
+                ) : (
+                  availableStudents
+                    .filter(student => 
+                      student.name.toLowerCase().includes(filters.query.toLowerCase())
+                    )
+                    .slice(0, 5)
+                    .map(student => (
+                      <button
+                        key={student.id}
+                        onClick={() => handleFilterChange('query', student.name)}
+                        className="w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300"
+                      >
+                        <Users className="w-4 h-4 inline mr-2" />
+                        {student.name}
+                      </button>
+                    ))
+                )}
               </div>
             </motion.div>
           )}
@@ -193,13 +201,13 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
             className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-6"
           >
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
                 Advanced Filters
-              </h3>
+              </h2>
               <div className="flex items-center space-x-2">
                 <button
                   onClick={clearFilters}
-                  className="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
+                  className="text-sm text-gray-600 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
                 >
                   Clear All
                 </button>
@@ -216,19 +224,19 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
               {/* Date Range Filter */}
               {options.showDateRange && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                     <Calendar className="w-4 h-4 inline mr-1" />
                     Date Range
-                  </label>
+                  </span>
                   <div className="space-y-2">
                     <input
-                      type="date"
+                      type="date" aria-label="Date range start"
                       value={filters.dateRange.start}
                       onChange={(e) => handleFilterChange('dateRange', { ...filters.dateRange, start: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
                     />
                     <input
-                      type="date"
+                      type="date" aria-label="Date range end"
                       value={filters.dateRange.end}
                       onChange={(e) => handleFilterChange('dateRange', { ...filters.dateRange, end: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
@@ -240,28 +248,32 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
               {/* Class Filter */}
               {options.showClassFilter && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                     <BookOpen className="w-4 h-4 inline mr-1" />
                     Classes
-                  </label>
+                  </span>
                   <div className="space-y-2 max-h-32 overflow-y-auto">
-                    {mockClasses.map(cls => (
-                      <label key={cls.id} className="flex items-center">
-                        <input
-                          type="checkbox"
-                          checked={filters.classes.includes(cls.id)}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              handleFilterChange('classes', [...filters.classes, cls.id]);
-                            } else {
-                              handleFilterChange('classes', filters.classes.filter(id => id !== cls.id));
-                            }
-                          }}
-                          className="mr-2"
-                        />
-                        <span className="text-sm text-gray-700 dark:text-gray-300">{cls.name}</span>
-                      </label>
-                    ))}
+                    {optionsLoading ? (
+                      <div className="text-sm text-gray-600 dark:text-gray-400">Loading classes...</div>
+                    ) : (
+                      availableClasses.map(cls => (
+                        <label key={cls.id} className="flex items-center">
+                          <input
+                            type="checkbox"
+                            checked={filters.classes.includes(cls.id)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                handleFilterChange('classes', [...filters.classes, cls.id]);
+                              } else {
+                                handleFilterChange('classes', filters.classes.filter(id => id !== cls.id));
+                              }
+                            }}
+                            className="mr-2"
+                          />
+                          <span className="text-sm text-gray-700 dark:text-gray-300">{cls.name}</span>
+                        </label>
+                      ))
+                    )}
                   </div>
                 </div>
               )}
@@ -269,28 +281,32 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
               {/* Student Filter */}
               {options.showStudentFilter && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                     <Users className="w-4 h-4 inline mr-1" />
                     Students
-                  </label>
+                  </span>
                   <div className="space-y-2 max-h-32 overflow-y-auto">
-                    {mockStudents.map(student => (
-                      <label key={student.id} className="flex items-center">
-                        <input
-                          type="checkbox"
-                          checked={filters.students.includes(student.id)}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              handleFilterChange('students', [...filters.students, student.id]);
-                            } else {
-                              handleFilterChange('students', filters.students.filter(id => id !== student.id));
-                            }
-                          }}
-                          className="mr-2"
-                        />
-                        <span className="text-sm text-gray-700 dark:text-gray-300">{student.name}</span>
-                      </label>
-                    ))}
+                    {optionsLoading ? (
+                      <div className="text-sm text-gray-600 dark:text-gray-400">Loading students...</div>
+                    ) : (
+                      availableStudents.map(student => (
+                        <label key={student.id} className="flex items-center">
+                          <input
+                            type="checkbox"
+                            checked={filters.students.includes(student.id)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                handleFilterChange('students', [...filters.students, student.id]);
+                              } else {
+                                handleFilterChange('students', filters.students.filter(id => id !== student.id));
+                              }
+                            }}
+                            className="mr-2"
+                          />
+                          <span className="text-sm text-gray-700 dark:text-gray-300">{student.name}</span>
+                        </label>
+                      ))
+                    )}
                   </div>
                 </div>
               )}
@@ -298,10 +314,10 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
               {/* Status Filter */}
               {options.showStatusFilter && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                     Status
-                  </label>
-                  <select
+                  </span>
+                  <select aria-label="Status"
                     value={filters.status}
                     onChange={(e) => handleFilterChange('status', e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
@@ -317,11 +333,11 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
               {/* Risk Level Filter */}
               {options.showRiskFilter && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                     <AlertTriangle className="w-4 h-4 inline mr-1" />
                     Risk Level
-                  </label>
-                  <select
+                  </span>
+                  <select aria-label="Risk level"
                     value={filters.riskLevel}
                     onChange={(e) => handleFilterChange('riskLevel', e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
@@ -338,24 +354,24 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
               {/* Attendance Range Filter */}
               {options.showAttendanceRange && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                     Attendance Range (%)
-                  </label>
+                  </span>
                   <div className="space-y-2">
                     <input
-                      type="range"
+                      type="range" aria-label="Minimum attendance percentage"
                       min="0"
                       max="100"
                       value={filters.attendanceRange.min}
                       onChange={(e) => handleFilterChange('attendanceRange', { ...filters.attendanceRange, min: parseInt(e.target.value) })}
                       className="w-full"
                     />
-                    <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400">
+                    <div className="flex justify-between text-xs text-gray-600 dark:text-gray-400">
                       <span>Min: {filters.attendanceRange.min}%</span>
                       <span>Max: {filters.attendanceRange.max}%</span>
                     </div>
                     <input
-                      type="range"
+                      type="range" aria-label="Maximum attendance percentage"
                       min="0"
                       max="100"
                       value={filters.attendanceRange.max}
@@ -393,7 +409,7 @@ export const QuickFilter: React.FC<QuickFilterProps> = ({
       className={`
         px-4 py-2 rounded-full text-sm font-medium transition-all
         ${isActive 
-          ? 'bg-primary-500 text-white shadow-md' 
+          ? 'bg-primary-600 text-white shadow-md' 
           : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
         }
       `}
@@ -422,41 +438,7 @@ export const FilterSummary: React.FC<FilterSummaryProps> = ({
   onRemoveFilter,
   onClearAll
 }) => {
-  const activeFilters = [];
-
-  if (filters.query) {
-    activeFilters.push({ key: 'query' as keyof SearchFilters, label: `Search: "${filters.query}"` });
-  }
-  if (filters.dateRange.start || filters.dateRange.end) {
-    activeFilters.push({ 
-      key: 'dateRange' as keyof SearchFilters, 
-      label: `Date: ${filters.dateRange.start || '...'} to ${filters.dateRange.end || '...'}` 
-    });
-  }
-  if (filters.classes.length > 0) {
-    activeFilters.push({ 
-      key: 'classes' as keyof SearchFilters, 
-      label: `${filters.classes.length} Classes` 
-    });
-  }
-  if (filters.students.length > 0) {
-    activeFilters.push({ 
-      key: 'students' as keyof SearchFilters, 
-      label: `${filters.students.length} Students` 
-    });
-  }
-  if (filters.status !== 'all') {
-    activeFilters.push({ 
-      key: 'status' as keyof SearchFilters, 
-      label: `Status: ${filters.status}` 
-    });
-  }
-  if (filters.riskLevel !== 'all') {
-    activeFilters.push({ 
-      key: 'riskLevel' as keyof SearchFilters, 
-      label: `Risk: ${filters.riskLevel}` 
-    });
-  }
+  const activeFilters = buildActiveFilterChips(filters);
 
   if (activeFilters.length === 0) return null;
 
@@ -486,7 +468,7 @@ export const FilterSummary: React.FC<FilterSummaryProps> = ({
       ))}
       <button
         onClick={onClearAll}
-        className="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 underline"
+        className="text-sm text-gray-600 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 underline"
       >
         Clear all
       </button>

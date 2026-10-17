@@ -1,0 +1,166 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Search, UserCog, Shield } from 'lucide-react';
+import { AnimatedFade } from '../../components/ui/animations';
+import { toast } from 'sonner';
+import { useApp } from '../../hooks/useApp';
+import { demoData, type UserRow } from '../../services/demoData';
+import { validateUserEdit } from '../../services/validation';
+
+const roleTone: Record<UserRow['role'], string> = {
+  admin: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
+  teacher: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
+  student: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
+  parent: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
+};
+
+const UsersPage: React.FC = () => {
+  const { user: currentUser } = useApp();
+  const [users, setUsers] = useState<UserRow[] | null>(null);
+  const [query, setQuery] = useState('');
+  const [role, setRole] = useState('all');
+  const [status, setStatus] = useState('all');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ name: string; email: string; role: UserRow['role']; status: UserRow['status'] }>({ name: '', email: '', role: 'teacher', status: 'active' });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const refresh = () => { let active = true; demoData.listUsers().then((u) => active && setUsers(u)); return () => { active = false; }; };
+  useEffect(() => refresh(), []);
+
+  const isSelf = (u: UserRow) => !!currentUser && u.email === currentUser.email;
+
+  const visible = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return (users ?? []).filter((u) => {
+      if (term && !`${u.name} ${u.email}`.toLowerCase().includes(term)) return false;
+      if (role !== 'all' && u.role !== role) return false;
+      if (status !== 'all' && u.status !== status) return false;
+      return true;
+    });
+  }, [users, query, role, status]);
+
+  const startEdit = (u: UserRow) => {
+    setErrors({});
+    setDraft({ name: u.name, email: u.email, role: u.role, status: u.status });
+    setEditing(u.id);
+  };
+  const save = async (u: UserRow) => {
+    const errs = validateUserEdit({ name: draft.name, email: draft.email });
+    setErrors(errs);
+    if (Object.keys(errs).length) { toast.error('Please fix the highlighted fields'); return; }
+    await demoData.updateUser(u.id, { name: draft.name.trim(), email: draft.email.trim(), role: draft.role, status: draft.status });
+    toast.success('User updated', { description: 'Demo session only.' });
+    setEditing(null);
+    refresh();
+  };
+
+  return (
+    <AnimatedFade>
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-gray-100">Users &amp; Roles</h1>
+            <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400 mt-1">
+              Demo user directory. Role and status changes are session-only and are not real authorization.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-3 items-center bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4">
+          <div className="relative flex-1 w-full">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true" />
+            <input type="text" aria-label="Search users" placeholder="Search users..." value={query} onChange={(e) => setQuery(e.target.value)} className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 focus:ring-2 focus:ring-primary-500" />
+          </div>
+          <select aria-label="Filter by role" value={role} onChange={(e) => setRole(e.target.value)} className="px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100">
+            <option value="all">All roles</option>
+            <option value="admin">Admin</option>
+            <option value="teacher">Teacher</option>
+            <option value="student">Student</option>
+          </select>
+          <select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)} className="px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100">
+            <option value="all">All status</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+
+        <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden">
+          {users === null && <div className="p-12 text-center text-gray-600 dark:text-gray-400">Loading users…</div>}
+          {users !== null && visible.length === 0 && <div className="p-12 text-center text-gray-600 dark:text-gray-400">No users match your filters.</div>}
+          {users !== null && visible.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="min-w-full">
+                <thead className="bg-gray-50 dark:bg-gray-800">
+                  <tr>
+                    {['User', 'Role', 'Status', 'Last active', 'Actions'].map((h) => (
+                      <th key={h} className="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-600 dark:text-gray-400 uppercase tracking-wider">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+                  {visible.map((u) => (
+                    <React.Fragment key={u.id}>
+                      <tr className="hover:bg-gray-50 dark:hover:bg-gray-800">
+                        <td className="px-3 sm:px-6 py-4">
+                          <div className="text-sm font-medium text-gray-900 dark:text-gray-100">{u.name}{isSelf(u) && <span className="ml-2 text-xs text-primary-600 dark:text-primary-400">(you)</span>}</div>
+                          <div className="text-xs text-gray-600 dark:text-gray-400">{u.email}</div>
+                        </td>
+                        <td className="px-3 sm:px-6 py-4"><span className={`px-2 py-1 text-xs font-medium rounded-full capitalize ${roleTone[u.role]}`}>{u.role}</span></td>
+                        <td className="px-3 sm:px-6 py-4 text-sm text-gray-900 dark:text-gray-100 capitalize">{u.status}</td>
+                        <td className="px-3 sm:px-6 py-4 text-sm text-gray-600 dark:text-gray-400">{u.lastActive}</td>
+                        <td className="px-3 sm:px-6 py-4">
+                          <button aria-label={`Edit ${u.name}`} onClick={() => (editing === u.id ? setEditing(null) : startEdit(u))} className="px-3 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 inline-flex items-center gap-1">
+                            <UserCog className="w-4 h-4" aria-hidden="true" /> Edit
+                          </button>
+                        </td>
+                      </tr>
+                      {editing === u.id && (
+                        <tr className="bg-gray-50 dark:bg-gray-800/50">
+                          <td colSpan={5} className="px-3 sm:px-6 py-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                              <div>
+                                <label htmlFor={`u-name-${u.id}`} className="block text-xs text-gray-600 dark:text-gray-400 mb-1">Name</label>
+                                <input id={`u-name-${u.id}`} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} aria-invalid={errors.name ? 'true' : undefined} className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100" />
+                                {errors.name && <p role="alert" className="text-xs text-danger-600 dark:text-danger-400 mt-1">{errors.name}</p>}
+                              </div>
+                              <div>
+                                <label htmlFor={`u-email-${u.id}`} className="block text-xs text-gray-600 dark:text-gray-400 mb-1">Email</label>
+                                <input id={`u-email-${u.id}`} value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} aria-invalid={errors.email ? 'true' : undefined} className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100" />
+                                {errors.email && <p role="alert" className="text-xs text-danger-600 dark:text-danger-400 mt-1">{errors.email}</p>}
+                              </div>
+                              <div>
+                                <label htmlFor={`u-role-${u.id}`} className="block text-xs text-gray-600 dark:text-gray-400 mb-1">Role</label>
+                                <select id={`u-role-${u.id}`} disabled={isSelf(u)} value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value as UserRow['role'] })} className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100 disabled:opacity-60">
+                                  <option value="admin">Admin</option>
+                                  <option value="teacher">Teacher</option>
+                                  <option value="student">Student</option>
+                                </select>
+                                {isSelf(u) && <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">You can't change your own role.</p>}
+                              </div>
+                              <div>
+                                <label htmlFor={`u-status-${u.id}`} className="block text-xs text-gray-600 dark:text-gray-400 mb-1">Status</label>
+                                <select id={`u-status-${u.id}`} disabled={isSelf(u)} value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value as UserRow['status'] })} className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100 disabled:opacity-60">
+                                  <option value="active">Active</option>
+                                  <option value="inactive">Inactive</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 mt-3">
+                              <button onClick={() => save(u)} className="px-3 py-1.5 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 inline-flex items-center gap-1"><Shield className="w-4 h-4" aria-hidden="true" /> Save</button>
+                              <button onClick={() => setEditing(null)} className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300">Cancel</button>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </AnimatedFade>
+  );
+};
+
+export default UsersPage;

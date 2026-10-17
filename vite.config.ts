@@ -58,14 +58,6 @@ export default defineConfig({
   build: {
     target: 'es2015',
     outDir: 'dist',
-    sourcemap: true,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom'],
-          main: ['react-router-dom', '@tanstack/react-query'],
-        },
-      },
-    },
+    sourcemap: false,
   },
 })

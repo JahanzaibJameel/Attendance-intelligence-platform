@@ -27,30 +27,41 @@ const ToastItem: React.FC<ToastItemProps> = ({ toast, onRemove }) => {
     }
   };
 
+  const toastBorder: Record<string, string> = {
+    success: 'border-l-4 border-green-500',
+    error: 'border-l-4 border-red-500',
+    warning: 'border-l-4 border-yellow-500',
+    info: 'border-l-4 border-blue-500',
+    loading: 'border-l-4 border-blue-500',
+  };
+  const toastClass =
+    'pointer-events-auto bg-white dark:bg-gray-800 shadow-lg rounded-lg p-4 min-w-[280px] max-w-sm border border-gray-200 dark:border-gray-700 ' +
+    (toastBorder[toast.type] || 'border-l-4 border-gray-400');
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: -50, scale: 0.3 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -50, scale: 0.3 }}
-      className="bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 p-4 min-w-[300px] max-w-md pointer-events-auto"
+      initial={{ opacity: 0, x: 100 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: 100 }}
+      className={toastClass}
     >
       <div className="flex items-start space-x-3">
         <div className="flex-shrink-0 mt-0.5">
           {getIcon()}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+          <p className="font-medium text-sm" style={{ color: 'var(--text-primary-light)' }}>
             {toast.title}
           </p>
           {toast.description && (
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+            <p className="text-sm mt-1" style={{ color: 'var(--text-secondary-light)' }}>
               {toast.description}
             </p>
           )}
           {toast.action && (
             <button
               onClick={toast.action.onClick}
-              className="text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 mt-2"
+              className="text-sm mt-2" style={{ color: 'var(--neon-purple)' }}
             >
               {toast.action.label}
             </button>
@@ -59,7 +70,7 @@ const ToastItem: React.FC<ToastItemProps> = ({ toast, onRemove }) => {
         {toast.dismissible !== false && (
           <button
             onClick={() => onRemove(toast.id)}
-            className="flex-shrink-0 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+            className="flex-shrink-0" style={{ color: 'var(--text-tertiary-light)' }}
           >
             <X className="w-4 h-4" />
           </button>

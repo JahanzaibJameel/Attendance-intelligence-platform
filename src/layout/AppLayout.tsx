@@ -1,32 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import TopNavigation from '../components/layout/TopNavigation';
 import { MinimalSidebar } from '../components/layout/MinimalSidebar';
 
 const AppLayout: React.FC = () => {
-  // For now, bypass authentication check
-  const isAuthenticated = true;
-
-  if (!isAuthenticated) {
-    return <div>Loading...</div>;
-  }
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   return (
     <div className="min-h-screen bg-surface-0 dark:bg-surface-950">
-      {/* Top Navigation */}
-      <TopNavigation />
+      {/* Fixed top navigation */}
+      <TopNavigation onMenuClick={() => setIsMobileOpen(true)} />
 
-      <div className="flex">
-        {/* Minimal Sidebar */}
-        <MinimalSidebar />
+      {/* Fixed sidebar (off-canvas overlay on mobile) */}
+      <MinimalSidebar isMobileOpen={isMobileOpen} onClose={() => setIsMobileOpen(false)} />
 
-        {/* Main Content */}
-        <main className="flex-1 ml-16">
-          <div className="max-w-7xl mx-auto px-6 py-8">
-            <Outlet />
-          </div>
-        </main>
-      </div>
+      {/* Main content: offset for fixed header and fixed sidebar */}
+      <main className="pt-16 lg:pl-16 xl:pl-64 min-h-screen transition-[padding] duration-300">
+        <Outlet />
+      </main>
     </div>
   );
 };

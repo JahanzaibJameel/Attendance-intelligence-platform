@@ -1,315 +1,157 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { User, Mail, Phone, Calendar, Award, Edit, Camera, Shield, Bell } from 'lucide-react';
+import React, { useState } from 'react';
 import { useApp } from '../../hooks/useApp';
+import { useGamification } from '../../hooks/useGamification';
+import { User, Mail, Phone, Camera, Edit, Save, X, RotateCcw, Shield } from 'lucide-react';
+import { AnimatedFade } from '../../components/ui/animations';
+import { toast } from 'sonner';
+import { DEFAULT_PROFILE, loadProfile, saveProfile, resetProfile, validateProfile, type Profile } from '../../utils/settingsStore';
+
+const inputClass =
+  'w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-primary-500';
 
 const ProfilePage: React.FC = () => {
   const { user } = useApp();
+  const { userStats } = useGamification();
+  const [savedProfile, setSavedProfile] = useState<Profile>(() => loadProfile());
+  const [draft, setDraft] = useState<Profile>(() => loadProfile());
+  const [editing, setEditing] = useState(false);
+  const [errors, setErrors] = useState<Partial<Record<keyof Profile, string>>>({});
 
-  const profileData = {
-    personal: {
-      name: user?.name || 'John Doe',
-      email: user?.email || 'john.doe@example.com',
-      phone: '+1 234 567 8900',
-      role: user?.role || 'admin',
-      department: 'Computer Science',
-      employeeId: 'EMP001',
-      joinDate: '2023-01-15',
-    },
-    preferences: {
-      language: 'English',
-      timezone: 'UTC-5',
-      theme: 'system',
-      notifications: 'all',
-    },
-    security: {
-      twoFactorEnabled: true,
-      lastPasswordChange: '2024-01-15',
-      activeSessions: 3,
-      loginAttempts: 0,
-    },
+  const cancel = () => {
+    setDraft(savedProfile);
+    setErrors({});
+    setEditing(false);
+  };
+  const reset = () => {
+    resetProfile();
+    const def = { ...DEFAULT_PROFILE };
+    setSavedProfile(def);
+    setDraft(def);
+    setErrors({});
+    setEditing(false);
+    toast.success('Profile reset to demo defaults');
+  };
+  const save = () => {
+    const nextErrors = validateProfile(draft);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      toast.error('Please fix the highlighted fields');
+      return;
+    }
+    saveProfile(draft);
+    setSavedProfile(draft);
+    setEditing(false);
+    toast.success('Profile saved', { description: 'Stored locally in this browser (demo — not a real account).' });
   };
 
-  return (
-    <div className="p-6 space-y-6">
-      {/* Page Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-slate-100">
-            Profile
-          </h1>
-          <p className="text-slate-600 dark:text-slate-400 mt-1">
-            Manage your personal information and account settings.
-          </p>
-        </div>
-        <button className="px-4 py-2 bg-gradient-to-r from-primary-500 to-secondary-500 text-white rounded-lg hover:from-primary-600 hover:to-secondary-600 transition-all flex items-center space-x-2">
-          <Edit className="w-4 h-4" />
-          <span>Edit Profile</span>
-        </button>
-      </div>
-
-      {/* Profile Header */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6"
-      >
-        <div className="flex items-center space-x-6">
-          <div className="relative">
-            <div className="w-24 h-24 bg-gradient-to-br from-primary-500 to-secondary-500 rounded-full flex items-center justify-center">
-              <User className="w-12 h-12 text-white" />
-            </div>
-            <button className="absolute bottom-0 right-0 w-8 h-8 bg-primary-500 text-white rounded-full flex items-center justify-center hover:bg-primary-600 transition-colors">
-              <Camera className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="flex-1">
-            <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-              {profileData.personal.name}
-            </h2>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
-              {profileData.personal.role.charAt(0).toUpperCase() + profileData.personal.role.slice(1)} • {profileData.personal.department}
-            </p>
-            <div className="flex items-center space-x-4 mt-2 text-sm text-slate-500 dark:text-slate-400">
-              <span>Employee ID: {profileData.personal.employeeId}</span>
-              <span>•</span>
-              <span>Joined: {profileData.personal.joinDate}</span>
-            </div>
-          </div>
-        </div>
-      </motion.div>
-
-      {/* Information Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Personal Information */}
-        <motion.div
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
-          className="lg:col-span-2 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6"
-        >
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">
-            Personal Information
-          </h3>
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Full Name
-                </label>
-                <div className="flex items-center space-x-2">
-                  <User className="w-4 h-4 text-slate-400" />
-                  <span className="text-slate-900 dark:text-slate-100">
-                    {profileData.personal.name}
-                  </span>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Email Address
-                </label>
-                <div className="flex items-center space-x-2">
-                  <Mail className="w-4 h-4 text-slate-400" />
-                  <span className="text-slate-900 dark:text-slate-100">
-                    {profileData.personal.email}
-                  </span>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Phone Number
-                </label>
-                <div className="flex items-center space-x-2">
-                  <Phone className="w-4 h-4 text-slate-400" />
-                  <span className="text-slate-900 dark:text-slate-100">
-                    {profileData.personal.phone}
-                  </span>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Department
-                </label>
-                <div className="flex items-center space-x-2">
-                  <Award className="w-4 h-4 text-slate-400" />
-                  <span className="text-slate-900 dark:text-slate-100">
-                    {profileData.personal.department}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Quick Stats */}
-        <motion.div
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6"
-        >
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">
-            Quick Stats
-          </h3>
-          <div className="space-y-4">
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-slate-600 dark:text-slate-400">Classes Managed</span>
-              <span className="text-lg font-bold text-slate-900 dark:text-slate-100">12</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-slate-600 dark:text-slate-400">Students Supervised</span>
-              <span className="text-lg font-bold text-slate-900 dark:text-slate-100">284</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-slate-600 dark:text-slate-400">Reports Generated</span>
-              <span className="text-lg font-bold text-slate-900 dark:text-slate-100">47</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-slate-600 dark:text-slate-400">Active Alerts</span>
-              <span className="text-lg font-bold text-slate-900 dark:text-slate-100">3</span>
-            </div>
-          </div>
-        </motion.div>
-      </div>
-
-      {/* Preferences */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6"
-      >
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">
-          Preferences
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div>
-            <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">
-              Language
-            </label>
-            <select className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-slate-100">
-              <option>English</option>
-              <option>Spanish</option>
-              <option>French</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">
-              Timezone
-            </label>
-            <select className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-slate-100">
-              <option>UTC-5</option>
-              <option>UTC-8</option>
-              <option>UTC+0</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">
-              Theme
-            </label>
-            <select className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-slate-100">
-              <option>System</option>
-              <option>Light</option>
-              <option>Dark</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">
-              Notifications
-            </label>
-            <select className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-slate-100">
-              <option>All</option>
-              <option>Important Only</option>
-              <option>None</option>
-            </select>
-          </div>
-        </div>
-      </motion.div>
-
-      {/* Security Settings */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6"
-      >
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">
-          Security Settings
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <Shield className="w-5 h-5 text-slate-400" />
-                <div>
-                  <p className="font-medium text-slate-900 dark:text-slate-100">
-                    Two-Factor Authentication
-                  </p>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
-                    Add an extra layer of security
-                  </p>
-                </div>
-              </div>
-              <button
-                className={`px-3 py-1 rounded-lg text-sm font-medium ${
-                  profileData.security.twoFactorEnabled
-                    ? 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400'
-                    : 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-300'
-                }`}
-              >
-                {profileData.security.twoFactorEnabled ? 'Enabled' : 'Disabled'}
-              </button>
-            </div>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <Calendar className="w-5 h-5 text-slate-400" />
-                <div>
-                  <p className="font-medium text-slate-900 dark:text-slate-100">
-                    Last Password Change
-                  </p>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
-                    {profileData.security.lastPasswordChange}
-                  </p>
-                </div>
-              </div>
-              <button className="px-3 py-1 bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400 rounded-lg text-sm font-medium hover:bg-primary-100 dark:hover:bg-primary-900/30 transition-colors">
-                Change
-              </button>
-            </div>
-          </div>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <Bell className="w-5 h-5 text-slate-400" />
-                <div>
-                  <p className="font-medium text-slate-900 dark:text-slate-100">
-                    Active Sessions
-                  </p>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
-                    {profileData.security.activeSessions} devices
-                  </p>
-                </div>
-              </div>
-              <button className="px-3 py-1 bg-slate-50 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-600 transition-colors">
-                Manage
-              </button>
-            </div>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <Shield className="w-5 h-5 text-slate-400" />
-                <div>
-                  <p className="font-medium text-slate-900 dark:text-slate-100">
-                    Login Attempts
-                  </p>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
-                    {profileData.security.loginAttempts} failed attempts
-                  </p>
-                </div>
-              </div>
-              <button className="px-3 py-1 bg-slate-50 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-600 transition-colors">
-                View Log
-              </button>
-            </div>
-          </div>
-        </div>
-      </motion.div>
+  const field = (key: keyof Profile, label: string, type = 'text', placeholder = '') => (
+    <div>
+      <label htmlFor={`profile-${key}`} className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">
+        {label}
+      </label>
+      <input
+        id={`profile-${key}`}
+        type={type}
+        placeholder={placeholder}
+        value={draft[key]}
+        onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+        aria-invalid={errors[key] ? 'true' : undefined}
+        aria-describedby={errors[key] ? `err-${key}` : undefined}
+        className={inputClass}
+      />
+      {errors[key] && (
+        <p id={`err-${key}`} role="alert" className="mt-1 text-xs text-danger-600 dark:text-danger-400">
+          {errors[key]}
+        </p>
+      )}
     </div>
+  );
+
+  return (
+    <AnimatedFade>
+      <div className="p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-gray-100">Profile</h1>
+            <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400 mt-1">
+              Editable demo profile — saved locally in this browser.
+            </p>
+          </div>
+          {!editing ? (
+            <button onClick={() => setEditing(true)} className="w-full md:w-auto px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 inline-flex items-center justify-center gap-2">
+              <Edit className="w-4 h-4" aria-hidden="true" /> Edit profile
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button onClick={save} className="flex-1 md:flex-none px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 inline-flex items-center justify-center gap-2">
+                <Save className="w-4 h-4" aria-hidden="true" /> Save
+              </button>
+              <button onClick={cancel} className="flex-1 md:flex-none px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 inline-flex items-center justify-center gap-2">
+                <X className="w-4 h-4" aria-hidden="true" /> Cancel
+              </button>
+              <button onClick={reset} className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800" title="Reset to defaults">
+                <RotateCcw className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 sm:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="relative mx-auto sm:mx-0">
+              <div className="w-20 h-20 bg-gradient-to-br from-primary-500 to-secondary-500 rounded-full flex items-center justify-center text-white text-xl font-bold">
+                {savedProfile.name.split(' ').map((n) => n[0]).slice(0, 2).join('')}
+              </div>
+              <button aria-label="Change profile photo" className="absolute bottom-0 right-0 w-8 h-8 bg-primary-600 text-white rounded-full flex items-center justify-center hover:bg-primary-700" onClick={() => toast.info('Demo only', { description: 'Photo upload is not available.' })}>
+                <Camera className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="text-center sm:text-left">
+              <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100">{savedProfile.name}</h2>
+              <p className="text-gray-600 dark:text-gray-400 mt-1 capitalize">{user?.role || 'admin'} · {savedProfile.department}</p>
+              <span className="inline-block mt-2 px-2 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300">Role managed by demo account</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 sm:p-6">
+          <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Personal information</h3>
+          {editing ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {field('name', 'Full name', 'text', 'Your name')}
+              {field('email', 'Email', 'email', 'you@example.com')}
+              {field('phone', 'Phone', 'tel', '0300-1234567')}
+              {field('department', 'Department')}
+            </div>
+          ) : (
+            <ul className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              <li className="flex items-center gap-2 text-gray-700 dark:text-gray-300"><User className="w-4 h-4 text-gray-400" aria-hidden="true" /> {savedProfile.name}</li>
+              <li className="flex items-center gap-2 text-gray-700 dark:text-gray-300"><Mail className="w-4 h-4 text-gray-400" aria-hidden="true" /> {savedProfile.email}</li>
+              <li className="flex items-center gap-2 text-gray-700 dark:text-gray-300"><Phone className="w-4 h-4 text-gray-400" aria-hidden="true" /> {savedProfile.phone || '—'}</li>
+              <li className="flex items-center gap-2 text-gray-700 dark:text-gray-300"><Shield className="w-4 h-4 text-gray-400" aria-hidden="true" /> {savedProfile.department}</li>
+            </ul>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 sm:p-6">
+            <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Quick stats</h3>
+            <dl className="grid grid-cols-3 gap-3 text-center">
+              <div><dt className="text-xs text-gray-600 dark:text-gray-400">Level</dt><dd className="text-2xl font-bold text-gray-900 dark:text-gray-100">{userStats.level}</dd></div>
+              <div><dt className="text-xs text-gray-600 dark:text-gray-400">Points</dt><dd className="text-2xl font-bold text-primary-600">{userStats.points}</dd></div>
+              <div><dt className="text-xs text-gray-600 dark:text-gray-400">Streak</dt><dd className="text-2xl font-bold text-orange-600 dark:text-orange-400">{userStats.streak}</dd></div>
+            </dl>
+          </div>
+
+          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 sm:p-6">
+            <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">Security</h3>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              This is a front-end demo: password changes, sessions, and two-factor authentication are not implemented and no real account is modified.
+            </p>
+          </div>
+        </div>
+      </div>
+    </AnimatedFade>
   );
 };
 

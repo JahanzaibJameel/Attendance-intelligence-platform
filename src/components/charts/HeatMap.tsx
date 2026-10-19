@@ -1,5 +1,3 @@
-import React from 'react';
-
 interface HeatMapData {
   date: string;
   value: number;

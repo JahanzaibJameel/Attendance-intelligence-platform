@@ -33,20 +33,6 @@ const seedAdminSession = async (page: import('@playwright/test').Page) => {
   });
 };
 
-const loginAndNavigate = async (page: import('@playwright/test').Page, path: string) => {
-  await page.goto('/login');
-  await page.waitForLoadState('networkidle');
-  await page.fill('#email', 'admin@example.com');
-  await page.fill('#password', '123456');
-  await page.click('button[type="submit"]');
-  await page.waitForURL('/dashboard', { timeout: 30000 });
-  await page.waitForLoadState('networkidle', { timeout: 10000 });
-  if (path !== '/dashboard') {
-    await page.goto(path);
-    await page.waitForLoadState('networkidle', { timeout: 10000 });
-  }
-};
-
 const getFirstDetailId = async (page: import('@playwright/test').Page, listPath: string, linkNamePattern: string | RegExp) => {
   await page.goto(listPath);
   await page.waitForLoadState('networkidle');

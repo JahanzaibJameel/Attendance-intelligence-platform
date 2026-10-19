@@ -4,6 +4,106 @@ import React, { createContext, useState, useEffect, useCallback } from 'react';
 import { Trophy, Star, Target, Zap, Award, Medal, Flame, TrendingUp } from 'lucide-react';
 import type { Achievement, UserStats, LeaderboardEntry, GamificationContextType } from '../../types/gamification';
 
+// Module-level initial achievements (stable reference across renders)
+const initialAchievements: Achievement[] = [
+  {
+    id: 'first_attendance',
+    title: 'First Day',
+    description: 'Mark your first attendance',
+    icon: <Star className="w-6 h-6" />,
+    category: 'attendance',
+    rarity: 'common',
+    points: 10,
+    progress: 0,
+    maxProgress: 1,
+    isUnlocked: false
+  },
+  {
+    id: 'week_streak',
+    title: 'Week Warrior',
+    description: 'Maintain a 7-day attendance streak',
+    icon: <Flame className="w-6 h-6" />,
+    category: 'streak',
+    rarity: 'rare',
+    points: 50,
+    progress: 0,
+    maxProgress: 7,
+    isUnlocked: false
+  },
+  {
+    id: 'perfect_month',
+    title: 'Perfect Month',
+    description: 'Achieve perfect attendance for a month',
+    icon: <Trophy className="w-6 h-6" />,
+    category: 'attendance',
+    rarity: 'epic',
+    points: 100,
+    progress: 0,
+    maxProgress: 30,
+    isUnlocked: false
+  },
+  {
+    id: 'early_bird',
+    title: 'Early Bird',
+    description: 'Mark attendance before 9 AM for 10 days',
+    icon: <Target className="w-6 h-6" />,
+    category: 'performance',
+    rarity: 'rare',
+    points: 75,
+    progress: 0,
+    maxProgress: 10,
+    isUnlocked: false
+  },
+  {
+    id: 'speed_demon',
+    title: 'Speed Demon',
+    description: 'Complete all tasks within 5 minutes for a week',
+    icon: <Zap className="w-6 h-6" />,
+    category: 'performance',
+    rarity: 'legendary',
+    points: 200,
+    progress: 0,
+    maxProgress: 35,
+    isUnlocked: false
+  },
+  {
+    id: 'helping_hand',
+    title: 'Helping Hand',
+    description: 'Help 5 classmates with their assignments',
+    icon: <Award className="w-6 h-6" />,
+    category: 'special',
+    rarity: 'rare',
+    points: 60,
+    progress: 0,
+    maxProgress: 5,
+    isUnlocked: false
+  },
+  {
+    id: 'master_attendant',
+    title: 'Master Attendant',
+    description: 'Achieve 95% attendance rate for a semester',
+    icon: <Medal className="w-6 h-6" />,
+    category: 'attendance',
+    rarity: 'epic',
+    points: 150,
+    progress: 0,
+    maxProgress: 95,
+    isUnlocked: false
+  },
+  {
+    id: 'rising_star',
+    title: 'Rising Star',
+    description: 'Improve performance by 20% in a month',
+    icon: <TrendingUp className="w-6 h-6" />,
+    category: 'performance',
+    rarity: 'rare',
+    points: 80,
+    progress: 0,
+    maxProgress: 20,
+    isUnlocked: false
+  }
+];
+
 const GamificationContext = createContext<GamificationContextType | undefined>(undefined);
 
 export { GamificationContext };
@@ -27,112 +127,8 @@ export const GamificationProvider: React.FC<GamificationProviderProps> = ({
     nextLevelPoints: 100
   });
 
-  const [achievements, setAchievements] = useState<Achievement[]>([]);
+  const [achievements, setAchievements] = useState<Achievement[]>(initialAchievements);
   const [leaderboard] = useState<LeaderboardEntry[]>([]);
-
-  // Initialize achievements
-  useEffect(() => {
-    const initialAchievements: Achievement[] = [
-      {
-        id: 'first_attendance',
-        title: 'First Day',
-        description: 'Mark your first attendance',
-        icon: <Star className="w-6 h-6" />,
-        category: 'attendance',
-        rarity: 'common',
-        points: 10,
-        progress: 0,
-        maxProgress: 1,
-        isUnlocked: false
-      },
-      {
-        id: 'week_streak',
-        title: 'Week Warrior',
-        description: 'Maintain a 7-day attendance streak',
-        icon: <Flame className="w-6 h-6" />,
-        category: 'streak',
-        rarity: 'rare',
-        points: 50,
-        progress: 0,
-        maxProgress: 7,
-        isUnlocked: false
-      },
-      {
-        id: 'perfect_month',
-        title: 'Perfect Month',
-        description: 'Achieve perfect attendance for a month',
-        icon: <Trophy className="w-6 h-6" />,
-        category: 'attendance',
-        rarity: 'epic',
-        points: 100,
-        progress: 0,
-        maxProgress: 30,
-        isUnlocked: false
-      },
-      {
-        id: 'early_bird',
-        title: 'Early Bird',
-        description: 'Mark attendance before 9 AM for 10 days',
-        icon: <Target className="w-6 h-6" />,
-        category: 'performance',
-        rarity: 'rare',
-        points: 75,
-        progress: 0,
-        maxProgress: 10,
-        isUnlocked: false
-      },
-      {
-        id: 'speed_demon',
-        title: 'Speed Demon',
-        description: 'Complete all tasks within 5 minutes for a week',
-        icon: <Zap className="w-6 h-6" />,
-        category: 'performance',
-        rarity: 'legendary',
-        points: 200,
-        progress: 0,
-        maxProgress: 35,
-        isUnlocked: false
-      },
-      {
-        id: 'helping_hand',
-        title: 'Helping Hand',
-        description: 'Help 5 classmates with their assignments',
-        icon: <Award className="w-6 h-6" />,
-        category: 'special',
-        rarity: 'rare',
-        points: 60,
-        progress: 0,
-        maxProgress: 5,
-        isUnlocked: false
-      },
-      {
-        id: 'master_attendant',
-        title: 'Master Attendant',
-        description: 'Achieve 95% attendance rate for a semester',
-        icon: <Medal className="w-6 h-6" />,
-        category: 'attendance',
-        rarity: 'epic',
-        points: 150,
-        progress: 0,
-        maxProgress: 95,
-        isUnlocked: false
-      },
-      {
-        id: 'rising_star',
-        title: 'Rising Star',
-        description: 'Improve performance by 20% in a month',
-        icon: <TrendingUp className="w-6 h-6" />,
-        category: 'performance',
-        rarity: 'rare',
-        points: 80,
-        progress: 0,
-        maxProgress: 20,
-        isUnlocked: false
-      }
-    ];
-
-    setTimeout(() => setAchievements(initialAchievements), 0);
-  }, []);
 
   // Load user stats from localStorage
   useEffect(() => {

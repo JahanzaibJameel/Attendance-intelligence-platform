@@ -55,6 +55,16 @@ export function paginate<T>(items: T[], page = 1, pageSize = 8): Page<T> {
   return { items: items.slice(start, start + pageSize), page: safePage, pageSize, total, totalPages };
 }
 
+export interface HeaderPage<T> extends Omit<Page<T[]>, 'items'> {
+  header: T[];
+  items: T[][];
+}
+
+export function paginateWithHeader<T>(rows: T[][], page = 1, pageSize = 10): HeaderPage<T> {
+  const [header = [], ...data] = rows;
+  return { ...paginate(data, page, pageSize), header };
+}
+
 export interface TeacherQuery {
   query?: string;
   subject?: string;

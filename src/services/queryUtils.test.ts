@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Student, Teacher, AttendanceRecord } from '../types';
-import { filterStudents, sortStudents, paginate, filterTeachers, summarizeAttendance, buildCsv, summarizeByClass, filterByDateRange } from './queryUtils';
+import { filterStudents, sortStudents, paginate, paginateWithHeader, filterTeachers, summarizeAttendance, buildCsv, summarizeByClass, filterByDateRange } from './queryUtils';
 
 const mkStudent = (over: Partial<Student>): Student => ({
   id: 's1', name: 'John Doe', email: 'john@school.edu', rollNumber: 'R001',
@@ -42,6 +42,17 @@ describe('queryUtils — paginate', () => {
     expect(p1.totalPages).toBe(2);
     const p9 = paginate(students, 9, 2);
     expect(p9.page).toBe(2); // clamped
+  });
+});
+
+describe('queryUtils — paginateWithHeader', () => {
+  it('keeps the header outside pagination and returns the correct data rows', () => {
+    const rows = [['Name'], ...Array.from({ length: 11 }, (_, index) => [`Student ${index + 1}`])];
+    const secondPage = paginateWithHeader(rows, 2, 10);
+    expect(secondPage.header).toEqual(['Name']);
+    expect(secondPage.total).toBe(11);
+    expect(secondPage.totalPages).toBe(2);
+    expect(secondPage.items).toEqual([['Student 11']]);
   });
 });
 

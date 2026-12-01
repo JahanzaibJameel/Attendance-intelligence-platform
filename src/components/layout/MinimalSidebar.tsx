@@ -1,49 +1,8 @@
 ﻿import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { 
-  LayoutDashboard, 
-  BarChart3, 
-  Users, 
-  GraduationCap, 
-  Bell, 
-  FileText, 
-  Settings,
-  CalendarCheck,
-  UserCog,
-  Inbox,
-  BookOpen,
-  CalendarClock,
-  CalendarRange,
-  ShieldCheck,
-  ChevronLeft,
-  ChevronRight,
-  X
-} from 'lucide-react';
-
-interface NavItem {
-  id: string;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  path: string;
-  badge?: number;
-}
-
-const navItems: NavItem[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
-  { id: 'attendance', label: 'Attendance', icon: CalendarCheck, path: '/attendance' },
-  { id: 'students', label: 'Students', icon: Users, path: '/students' },
-  { id: 'teachers', label: 'Teachers', icon: UserCog, path: '/teachers' },
-  { id: 'classes', label: 'Classes', icon: GraduationCap, path: '/classes' },
-  { id: 'subjects', label: 'Subjects', icon: BookOpen, path: '/subjects' },
-  { id: 'timetable', label: 'Timetable', icon: CalendarClock, path: '/timetable' },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3, path: '/analytics' },
-  { id: 'alerts', label: 'Alerts', icon: Bell, path: '/alerts', badge: 3 },
-  { id: 'reports', label: 'Reports', icon: FileText, path: '/reports' },
-  { id: 'notifications', label: 'Notifications', icon: Inbox, path: '/notifications' },
-  { id: 'users', label: 'Users', icon: ShieldCheck, path: '/users' },
-  { id: 'academics', label: 'Academics', icon: CalendarRange, path: '/academics' },
-  { id: 'settings', label: 'Settings', icon: Settings, path: '/settings' },
-];
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { useApp } from '../../hooks/useApp';
+import { getNavigationForRole } from './navigation';
 
 interface MinimalSidebarProps {
   isMobileOpen?: boolean;
@@ -52,6 +11,16 @@ interface MinimalSidebarProps {
 
 export const MinimalSidebar: React.FC<MinimalSidebarProps> = ({ isMobileOpen = false, onClose }) => {
   const location = useLocation();
+  const { user } = useApp();
+  const visibleNavItems = getNavigationForRole(user?.role);
+  const sidebarName = user?.name?.trim() || 'Demo User';
+  const sidebarRole = user?.role?.trim() || 'demo account';
+  const sidebarInitials = sidebarName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((namePart) => namePart[0]?.toUpperCase())
+    .join('') || 'DU';
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const asideRef = useRef<HTMLElement | null>(null);
@@ -186,7 +155,7 @@ export const MinimalSidebar: React.FC<MinimalSidebarProps> = ({ isMobileOpen = f
 
         <div className="h-full flex flex-col overflow-hidden">
           <div className="flex-1 p-3 space-y-1 overflow-y-auto">
-            {navItems.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const isActive = isActivePath(item.path);
 
@@ -238,11 +207,11 @@ export const MinimalSidebar: React.FC<MinimalSidebarProps> = ({ isMobileOpen = f
             <div className="p-3 border-t border-gray-200 dark:border-gray-800">
               <div className="flex items-center gap-3 px-2">
                 <div className="w-8 h-8 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center flex-shrink-0">
-                  <span className="text-white text-xs font-bold">AI</span>
+                  <span className="text-white text-xs font-bold" aria-hidden="true">{sidebarInitials}</span>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">Admin User</p>
-                  <p className="text-xs text-gray-600 dark:text-gray-400 truncate">Administrator</p>
+                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{sidebarName}</p>
+                  <p className="text-xs capitalize text-gray-600 dark:text-gray-400 truncate">{sidebarRole}</p>
                 </div>
               </div>
             </div>

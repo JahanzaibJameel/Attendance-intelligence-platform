@@ -1,9 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Check, Trash2, CheckCheck } from 'lucide-react';
 import { AnimatedFade, AnimatedSlideUp } from '../../components/ui/animations';
+import { toast } from 'sonner';
 import { demoData } from '../../services/demoData';
 import type { Notification } from '../../types';
+import { AccessibleDialog } from '../../components/ui/AccessibleDialog';
+import { demoQueryKeys, useDemoDataMutation, useDemoDataQuery } from '../../hooks/useDemoData';
+import { QueryErrorState } from '../../components/ui/QueryErrorState';
+import { LoadingState } from '../../components/ui/LoadingStates';
 
 const tone: Record<Notification['type'], string> = {
   attendance: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
@@ -14,30 +19,37 @@ const tone: Record<Notification['type'], string> = {
 
 const NotificationsPage: React.FC = () => {
   const navigate = useNavigate();
-  const [items, setItems] = useState<Notification[] | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    demoData.listNotifications().then((n) => active && setItems(n));
-    return () => {
-      active = false;
-    };
-  }, []);
+  const notificationsQuery = useDemoDataQuery(demoQueryKeys.notifications, () => demoData.listNotifications());
+  const items = notificationsQuery.data ?? [];
+  const markReadMutation = useDemoDataMutation((id: string) => demoData.setNotificationRead(id), [demoQueryKeys.notifications]);
+  const markAllMutation = useDemoDataMutation(() => demoData.setAllNotificationsRead(), [demoQueryKeys.notifications]);
+  const clearAllMutation = useDemoDataMutation(() => demoData.clearNotifications(), [demoQueryKeys.notifications]);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const markRead = async (id: string) => {
-    await demoData.setNotificationRead(id);
-    setItems((cur) => (cur ?? []).map((n) => (n.id === id ? { ...n, read: true } : n)));
+    try {
+      await markReadMutation.mutateAsync(id);
+    } catch (error) {
+      toast.error('Could not mark notification as read', { description: error instanceof Error ? error.message : 'Please try again.' });
+    }
   };
   const markAll = async () => {
-    await demoData.setAllNotificationsRead();
-    setItems((cur) => (cur ?? []).map((n) => ({ ...n, read: true })));
+    try {
+      await markAllMutation.mutateAsync(undefined);
+    } catch (error) {
+      toast.error('Could not mark notifications as read', { description: error instanceof Error ? error.message : 'Please try again.' });
+    }
   };
   const clearAll = async () => {
-    await demoData.clearNotifications();
-    setItems([]);
+    try {
+      await clearAllMutation.mutateAsync(undefined);
+      setConfirmClear(false);
+    } catch (error) {
+      toast.error('Could not clear notifications', { description: error instanceof Error ? error.message : 'Please try again.' });
+    }
   };
 
-  const unread = (items ?? []).filter((n) => !n.read).length;
+  const unread = items.filter((n) => !n.read).length;
 
   return (
     <AnimatedFade>
@@ -51,10 +63,10 @@ const NotificationsPage: React.FC = () => {
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <button onClick={markAll} className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 inline-flex items-center gap-2">
+              <button onClick={markAll} disabled={markAllMutation.isPending} className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 inline-flex items-center gap-2">
                 <CheckCheck className="w-4 h-4" aria-hidden="true" /> Mark all read
               </button>
-              <button onClick={clearAll} className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 inline-flex items-center gap-2">
+              <button onClick={() => setConfirmClear(true)} disabled={!items.length} className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 inline-flex items-center gap-2">
                 <Trash2 className="w-4 h-4" aria-hidden="true" /> Clear all
               </button>
             </div>
@@ -63,14 +75,15 @@ const NotificationsPage: React.FC = () => {
 
         <AnimatedSlideUp delay={0.05}>
           <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden">
-            {items === null && <div className="p-12 text-center text-gray-600 dark:text-gray-400">Loading…</div>}
-            {items !== null && items.length === 0 && (
+            {notificationsQuery.isLoading && <LoadingState message="Loading notifications…" className="p-12" />}
+            {notificationsQuery.error && <QueryErrorState error={notificationsQuery.error} onRetry={() => { void notificationsQuery.refetch(); }} isRetrying={notificationsQuery.isFetching} className="m-4" />}
+            {!notificationsQuery.isLoading && !notificationsQuery.error && items.length === 0 && (
               <div className="p-12 text-center text-gray-600 dark:text-gray-400">
                 <Bell className="w-10 h-10 mx-auto mb-3 text-gray-400" aria-hidden="true" />
                 No notifications.
               </div>
             )}
-            {items !== null && items.length > 0 && (
+            {!notificationsQuery.isLoading && !notificationsQuery.error && items.length > 0 && (
               <ul className="divide-y divide-gray-200 dark:divide-gray-800">
                 {items.map((n) => (
                   <li key={n.id} className={`flex items-start gap-3 p-4 ${n.read ? '' : 'bg-primary-50 dark:bg-primary-900/10'}`}>
@@ -100,6 +113,14 @@ const NotificationsPage: React.FC = () => {
           </div>
         </AnimatedSlideUp>
       </div>
+      {confirmClear && (
+        <AccessibleDialog title="Clear all notifications?" description="This removes all notifications from this browser demo." onClose={() => setConfirmClear(false)}>
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setConfirmClear(false)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 dark:border-gray-600 dark:text-gray-300">Cancel</button>
+            <button onClick={() => void clearAll()} className="rounded-lg bg-danger-600 px-4 py-2 text-sm font-medium text-white hover:bg-danger-700">Clear all</button>
+          </div>
+        </AccessibleDialog>
+      )}
     </AnimatedFade>
   );
 };

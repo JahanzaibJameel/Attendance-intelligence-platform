@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Bell, Globe, Calendar, Save, RotateCcw, Check } from 'lucide-react';
+import { Bell, Globe, Calendar, Save, RotateCcw, Check, Database } from 'lucide-react';
 import { AnimatedFade } from '../../components/ui/animations';
 import { toast } from 'sonner';
 import { DEFAULT_PREFERENCES, loadPreferences, savePreferences, resetPreferences, type Preferences } from '../../utils/settingsStore';
+import { AccessibleDialog } from '../../components/ui/AccessibleDialog';
+import { resetAndSeedDemoDatabase } from '../../services/storage/seed';
 
 const Toggle: React.FC<{ id: string; label: string; description: string; checked: boolean; onChange: (v: boolean) => void }> = ({ id, label, description, checked, onChange }) => (
   <div className="flex items-center justify-between p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800">
@@ -17,6 +19,8 @@ const Toggle: React.FC<{ id: string; label: string; description: string; checked
 const SettingsPage: React.FC = () => {
   const [draft, setDraft] = useState<Preferences>(() => loadPreferences());
   const [saved, setSaved] = useState<Preferences>(() => loadPreferences());
+  const [confirmDemoReset, setConfirmDemoReset] = useState(false);
+  const [resettingDemo, setResettingDemo] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
   const save = () => {
@@ -34,6 +38,19 @@ const SettingsPage: React.FC = () => {
     setDraft(def);
     setSaved(def);
     toast.success('Preferences reset to defaults');
+  };
+  const resetDemoData = async () => {
+    setResettingDemo(true);
+    const result = await resetAndSeedDemoDatabase();
+    setResettingDemo(false);
+    if (!result.ok) {
+      toast.error('Could not reset demo data', { description: result.error });
+      return;
+    }
+    localStorage.removeItem('attendance-demo-interventions');
+    setConfirmDemoReset(false);
+    toast.success('Demo data reset', { description: 'The original seed is restoring.' });
+    window.location.reload();
   };
 
   return (
@@ -69,8 +86,6 @@ const SettingsPage: React.FC = () => {
               <label htmlFor="set-lang" className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">Language</label>
               <select id="set-lang" value={draft.language} onChange={(e) => setDraft({ ...draft, language: e.target.value as Preferences['language'] })} className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100">
                 <option value="en">English</option>
-                <option value="es">Español</option>
-                <option value="fr">Français</option>
               </select>
             </div>
             <div>
@@ -87,6 +102,27 @@ const SettingsPage: React.FC = () => {
           </p>
         </div>
 
+        <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6 dark:border-gray-800 dark:bg-gray-900">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="inline-flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-gray-100 sm:text-lg">
+                <Database className="h-5 w-5" aria-hidden="true" /> Demo data
+              </h2>
+              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                Restore the original sample records and remove locally stored demo interventions.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConfirmDemoReset(true)}
+              disabled={resettingDemo}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-danger-300 px-4 py-2 text-sm font-medium text-danger-700 hover:bg-danger-50 disabled:opacity-50 dark:border-danger-800 dark:text-danger-300 dark:hover:bg-danger-900/20"
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" /> Reset demo data
+            </button>
+          </div>
+        </div>
+
         <div className="flex flex-col sm:flex-row gap-3">
           <button onClick={save} disabled={!dirty} className="flex-1 sm:flex-none px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 inline-flex items-center justify-center gap-2">
             <Save className="w-4 h-4" aria-hidden="true" /> Save
@@ -99,6 +135,32 @@ const SettingsPage: React.FC = () => {
           </button>
         </div>
       </div>
+      {confirmDemoReset && (
+        <AccessibleDialog
+          title="Reset demo data?"
+          description="This restores the original sample records and removes locally stored demo interventions. Theme and preference settings are not changed."
+          onClose={() => !resettingDemo && setConfirmDemoReset(false)}
+        >
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setConfirmDemoReset(false)}
+              disabled={resettingDemo}
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void resetDemoData()}
+              disabled={resettingDemo}
+              className="rounded-lg bg-danger-600 px-4 py-2 text-sm font-medium text-white hover:bg-danger-700 disabled:opacity-50"
+            >
+              {resettingDemo ? 'Resetting…' : 'Reset demo data'}
+            </button>
+          </div>
+        </AccessibleDialog>
+      )}
     </AnimatedFade>
   );
 };

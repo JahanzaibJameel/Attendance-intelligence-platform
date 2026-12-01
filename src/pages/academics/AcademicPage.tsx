@@ -1,17 +1,39 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { CalendarRange, Plus, Pencil, Trash2 } from 'lucide-react';
 import { AnimatedFade, AnimatedSlideUp } from '../../components/ui/animations';
 import { toast } from 'sonner';
 import { demoData, type Term } from '../../services/demoData';
 import { validateTerm } from '../../services/validation';
 import type { Holiday } from '../../types';
+import { formatStoredDate } from '../../utils/settingsStore';
+import { demoQueryKeys, useDemoDataMutation, useDemoDataQuery } from '../../hooks/useDemoData';
+import { QueryErrorState } from '../../components/ui/QueryErrorState';
+import { LoadingState } from '../../components/ui/LoadingStates';
 
 const emptyTerm: Term = { id: '', name: '', startDate: '', endDate: '', status: 'upcoming' };
 const emptyHoliday: Holiday = { id: '', date: '', name: '', type: 'national', recurring: false };
 
 const AcademicPage: React.FC = () => {
-  const [terms, setTerms] = useState<Term[]>([]);
-  const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const academicQuery = useDemoDataQuery(demoQueryKeys.academics, async () => {
+    const [terms, holidays] = await Promise.all([demoData.listTerms(), demoData.listHolidays()]);
+    return { terms, holidays };
+  });
+  const terms = academicQuery.data?.terms ?? [];
+  const holidays = academicQuery.data?.holidays ?? [];
+  const saveTermMutation = useDemoDataMutation(
+    ({ term, editing }: { term: Term; editing: boolean }) => editing && term.id
+      ? demoData.updateTerm(term.id, term)
+      : demoData.addTerm({ ...term, id: `term_${Date.now()}`, status: term.status ?? 'upcoming' }),
+    [demoQueryKeys.academics],
+  );
+  const deleteTermMutation = useDemoDataMutation((id: string) => demoData.deleteTerm(id), [demoQueryKeys.academics]);
+  const saveHolidayMutation = useDemoDataMutation(
+    ({ holiday, editing }: { holiday: Holiday; editing: boolean }) => editing && holiday.id
+      ? demoData.updateHoliday(holiday.id, holiday)
+      : demoData.addHoliday({ ...holiday, id: `h_${Date.now()}` }),
+    [demoQueryKeys.academics],
+  );
+  const deleteHolidayMutation = useDemoDataMutation((id: string) => demoData.deleteHoliday(id), [demoQueryKeys.academics]);
   const [termDraft, setTermDraft] = useState<Term>(emptyTerm);
   const [editingTerm, setEditingTerm] = useState(false);
   const [termErrors, setTermErrors] = useState<Record<string, string>>({});
@@ -20,43 +42,50 @@ const AcademicPage: React.FC = () => {
   const [editingHoliday, setEditingHoliday] = useState(false);
   const [holidayError, setHolidayError] = useState('');
 
-  const refresh = () => {
-    let active = true;
-    Promise.all([demoData.listTerms(), demoData.listHolidays()]).then(([t, h]) => {
-      if (active) { setTerms(t); setHolidays(h); }
-    });
-    return () => { active = false; };
-  };
-  useEffect(() => refresh(), []);
-
   const saveTerm = async () => {
     const errors = validateTerm(termDraft);
     setTermErrors(errors);
-    const res = editingTerm && termDraft.id
-      ? await demoData.updateTerm(termDraft.id, termDraft)
-      : await demoData.addTerm({ ...termDraft, id: `term_${Date.now()}`, status: termDraft.status ?? 'upcoming' });
-    if (!res.ok) { toast.error(res.error || 'Could not save term'); return; }
-    toast.success('Term saved', { description: 'Demo session only.' });
-    setTermDraft(emptyTerm); setEditingTerm(false); setTermErrors({}); refresh();
+    try {
+      const res = await saveTermMutation.mutateAsync({ term: termDraft, editing: editingTerm });
+      if (!res.ok) { toast.error(res.error || 'Could not save term'); return; }
+      toast.success('Term saved', { description: 'Changes persist locally in this browser.' });
+      setTermDraft(emptyTerm); setEditingTerm(false); setTermErrors({});
+    } catch (error) {
+      toast.error('Could not save term', { description: error instanceof Error ? error.message : 'Please try again.' });
+    }
   };
   const editTerm = (t: Term) => { setTermDraft(t); setEditingTerm(true); setTermErrors({}); };
   const removeTerm = async (id: string) => {
-    const res = await demoData.deleteTerm(id);
-    if (!res.ok) { toast.error(res.error || 'Cannot delete'); return; }
-    toast.success('Term deleted'); refresh();
+    try {
+      const res = await deleteTermMutation.mutateAsync(id);
+      if (!res.ok) { toast.error(res.error || 'Cannot delete'); return; }
+      toast.success('Term deleted');
+    } catch (error) {
+      toast.error('Could not delete term', { description: error instanceof Error ? error.message : 'Please try again.' });
+    }
   };
 
   const saveHoliday = async () => {
     setHolidayError('');
-    const res = editingHoliday && holidayDraft.id
-      ? await demoData.updateHoliday(holidayDraft.id, holidayDraft)
-      : await demoData.addHoliday({ ...holidayDraft, id: `h_${Date.now()}` });
-    if (!res.ok) { setHolidayError(res.error || 'Could not save'); return; }
-    toast.success('Holiday saved', { description: 'Demo session only.' });
-    setHolidayDraft(emptyHoliday); setEditingHoliday(false); refresh();
+    try {
+      const res = await saveHolidayMutation.mutateAsync({ holiday: holidayDraft, editing: editingHoliday });
+      if (!res.ok) { setHolidayError(res.error || 'Could not save'); return; }
+      toast.success('Holiday saved', { description: 'Changes persist locally in this browser.' });
+      setHolidayDraft(emptyHoliday); setEditingHoliday(false);
+    } catch (error) {
+      setHolidayError(error instanceof Error ? error.message : 'Could not save');
+    }
   };
   const editHoliday = (h: Holiday) => { setHolidayDraft(h); setEditingHoliday(true); setHolidayError(''); };
-  const removeHoliday = async (id: string) => { await demoData.deleteHoliday(id); toast.success('Holiday deleted'); refresh(); };
+  const removeHoliday = async (id: string) => {
+    try {
+      const result = await deleteHolidayMutation.mutateAsync(id);
+      if (!result.ok) { toast.error(result.error || 'Could not delete holiday'); return; }
+      toast.success('Holiday deleted');
+    } catch (error) {
+      toast.error('Could not delete holiday', { description: error instanceof Error ? error.message : 'Please try again.' });
+    }
+  };
 
   return (
     <AnimatedFade>
@@ -64,9 +93,10 @@ const AcademicPage: React.FC = () => {
         <AnimatedSlideUp>
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-gray-100">Academic Administration</h1>
-            <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400 mt-1">Manage academic terms and holidays (demo session).</p>
+            <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400 mt-1">Manage academic terms and holidays (browser-persistent demo).</p>
           </div>
         </AnimatedSlideUp>
+        {academicQuery.error && <QueryErrorState error={academicQuery.error} onRetry={() => { void academicQuery.refetch(); }} isRetrying={academicQuery.isFetching} />}
 
         {/* Terms */}
         <AnimatedSlideUp delay={0.05}>
@@ -88,11 +118,12 @@ const AcademicPage: React.FC = () => {
             )}
 
             <ul className="divide-y divide-gray-200 dark:divide-gray-800">
+              {academicQuery.isLoading && <li><LoadingState message="Loading academic terms…" className="py-4" /></li>}
               {terms.map((t) => (
                 <li key={t.id} className="flex items-center justify-between py-3">
                   <div>
                     <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{t.name}</p>
-                    <p className="text-xs text-gray-600 dark:text-gray-400">{t.startDate} → {t.endDate} · <span className="capitalize">{t.status}</span></p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400">{formatStoredDate(t.startDate)} → {formatStoredDate(t.endDate)} · <span className="capitalize">{t.status}</span></p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button onClick={() => editTerm(t)} className="p-1.5 text-gray-600 dark:text-gray-400 hover:text-gray-900" aria-label={`Edit ${t.name}`}><Pencil className="w-4 h-4" /></button>
@@ -124,11 +155,12 @@ const AcademicPage: React.FC = () => {
             {holidayError && <p role="alert" className="text-sm text-danger-600 dark:text-danger-400 mb-3">{holidayError}</p>}
 
             <ul className="divide-y divide-gray-200 dark:divide-gray-800">
+              {academicQuery.isLoading && <li><LoadingState message="Loading holidays…" className="py-4" /></li>}
               {holidays.map((h) => (
                 <li key={h.id} className="flex items-center justify-between py-3">
                   <div>
                     <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{h.name}</p>
-                    <p className="text-xs text-gray-600 dark:text-gray-400">{h.date} · {h.type}</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400">{formatStoredDate(h.date)} · {h.type}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button onClick={() => editHoliday(h)} className="p-1.5 text-gray-600 dark:text-gray-400 hover:text-gray-900" aria-label={`Edit ${h.name}`}><Pencil className="w-4 h-4" /></button>
@@ -136,7 +168,7 @@ const AcademicPage: React.FC = () => {
                   </div>
                 </li>
               ))}
-              {holidays.length === 0 && <li className="py-4 text-center text-gray-600 dark:text-gray-400">No holidays configured.</li>}
+              {!academicQuery.isLoading && holidays.length === 0 && <li className="py-4 text-center text-gray-600 dark:text-gray-400">No holidays configured.</li>}
             </ul>
           </div>
         </AnimatedSlideUp>

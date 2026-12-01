@@ -1,27 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Mail, GraduationCap } from 'lucide-react';
 import { AnimatedFade, AnimatedSlideUp } from '../../components/ui/animations';
 import { demoData } from '../../services/demoData';
 import { filterTeachers } from '../../services/queryUtils';
-import type { Teacher } from '../../types';
+import { demoQueryKeys, useDemoDataQuery } from '../../hooks/useDemoData';
+import { QueryErrorState } from '../../components/ui/QueryErrorState';
 
 const TeachersPage: React.FC = () => {
   const navigate = useNavigate();
-  const [teachers, setTeachers] = useState<Teacher[] | null>(null);
+  const teachersQuery = useDemoDataQuery(demoQueryKeys.teachers, () => demoData.listTeachers());
+  const teachers = useMemo(() => teachersQuery.data ?? [], [teachersQuery.data]);
   const [query, setQuery] = useState('');
   const [subject, setSubject] = useState('all');
 
-  useEffect(() => {
-    let active = true;
-    demoData.listTeachers().then((t) => active && setTeachers(t));
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const subjects = useMemo(() => Array.from(new Set((teachers ?? []).map((t) => t.subject))).sort(), [teachers]);
-  const visible = filterTeachers(teachers ?? [], { query, subject });
+  const subjects = useMemo(() => Array.from(new Set(teachers.map((t) => t.subject))).sort(), [teachers]);
+  const visible = filterTeachers(teachers, { query, subject });
 
   return (
     <AnimatedFade>
@@ -62,11 +56,14 @@ const TeachersPage: React.FC = () => {
             All Teachers {visible.length > 0 && <span className="text-gray-500 dark:text-gray-400 font-normal">({visible.length})</span>}
           </h2>
           <div className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {teachers === null &&
-              Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5 animate-pulse h-32" />
-              ))}
-            {teachers !== null && visible.map((t) => (
+            {teachersQuery.isLoading &&
+              <div role="status" aria-live="polite" className="contents">
+                <span className="sr-only">Loading teachers…</span>
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5 animate-pulse h-32" />
+                ))}
+              </div>}
+            {!teachersQuery.isLoading && !teachersQuery.error && visible.map((t) => (
               <div key={t.id} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5 hover:shadow-lg transition-shadow">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 bg-gradient-to-br from-primary-500 to-secondary-500 rounded-full flex items-center justify-center text-white font-bold">
@@ -87,7 +84,8 @@ const TeachersPage: React.FC = () => {
                 </div>
               </div>
             ))}
-            {teachers !== null && visible.length === 0 && (
+            {teachersQuery.error && <QueryErrorState error={teachersQuery.error} onRetry={() => { void teachersQuery.refetch(); }} isRetrying={teachersQuery.isFetching} className="col-span-full" />}
+            {!teachersQuery.isLoading && !teachersQuery.error && visible.length === 0 && (
               <div className="col-span-full text-center py-12 text-gray-600 dark:text-gray-400">
                 <GraduationCap className="w-12 h-12 mx-auto mb-3 text-gray-400" aria-hidden="true" />
                 No teachers match your filters.

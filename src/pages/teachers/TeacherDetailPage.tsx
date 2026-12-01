@@ -1,32 +1,30 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Mail, Phone, CalendarDays, GraduationCap } from 'lucide-react';
 import { AnimatedFade } from '../../components/ui/animations';
 import { demoData } from '../../services/demoData';
-import type { Teacher, Class } from '../../types';
+import type { Class } from '../../types';
+import { demoQueryKeys, useDemoDataQuery } from '../../hooks/useDemoData';
+import { QueryErrorState } from '../../components/ui/QueryErrorState';
+import { LoadingState } from '../../components/ui/LoadingStates';
 
 const TeacherDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [teacher, setTeacher] = useState<Teacher | null>(null);
-  const [classes, setClasses] = useState<Class[]>([]);
-  const [loading, setLoading] = useState(true);
+  const teacherQuery = useDemoDataQuery(demoQueryKeys.teacher(id ?? ''), async () => {
+    if (!id) return { teacher: null, classes: [] as Class[] };
+    const teacher = await demoData.getTeacher(id);
+    const classes = teacher ? await demoData.teacherClasses(teacher.id) : [];
+    return { teacher: teacher ?? null, classes };
+  });
+  const teacher = teacherQuery.data?.teacher ?? null;
+  const classes = teacherQuery.data?.classes ?? [];
 
-  useEffect(() => {
-    if (!id) return;
-    let active = true;
-    demoData.getTeacher(id).then((t) => {
-      if (!active) return;
-      setTeacher(t ?? null);
-      if (t) demoData.teacherClasses(t.id).then((c) => active && setClasses(c));
-    }).finally(() => active && setLoading(false));
-    return () => {
-      active = false;
-    };
-  }, [id]);
-
-  if (loading) {
-    return <div className="p-8 text-gray-600 dark:text-gray-400">Loading teacher…</div>;
+  if (teacherQuery.isLoading) {
+    return <LoadingState message="Loading teacher…" className="min-h-48" />;
+  }
+  if (teacherQuery.error) {
+    return <div className="p-8"><QueryErrorState error={teacherQuery.error} onRetry={() => { void teacherQuery.refetch(); }} isRetrying={teacherQuery.isFetching} /></div>;
   }
   if (!teacher) {
     return (

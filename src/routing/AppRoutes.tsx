@@ -10,6 +10,7 @@ import { ProtectedRoute, PublicRoute } from '../components/routing/ProtectedRout
 
 // Page Components (Lazy Loaded)
 const LoginPage = React.lazy(() => import('../pages/auth/LoginPage'));
+const ForgotPasswordPage = React.lazy(() => import('../pages/auth/ForgotPasswordPage'));
 const DashboardPage = React.lazy(() => import('../pages/dashboard/DashboardPage'));
 const AnalyticsPage = React.lazy(() => import('../pages/analytics/AnalyticsPage'));
 const StudentsPage = React.lazy(() => import('../pages/students/StudentsPage'));
@@ -24,6 +25,7 @@ const AcademicPage = React.lazy(() => import('../pages/academics/AcademicPage'))
 const NotificationsPage = React.lazy(() => import('../pages/notifications/NotificationsPage'));
 const ClassesPage = React.lazy(() => import('../pages/classes/ClassesPage'));
 const AlertsPage = React.lazy(() => import('../pages/alerts/AlertsPage'));
+const InterventionsPage = React.lazy(() => import('../pages/alerts/InterventionsPage'));
 const ReportsPage = React.lazy(() => import('../pages/reports/ReportsPage'));
 const SettingsPage = React.lazy(() => import('../pages/settings/SettingsPage'));
 const ProfilePage = React.lazy(() => import('../pages/profile/ProfilePage'));
@@ -34,7 +36,7 @@ const PageLoading: React.FC = () => (
   <div className="min-h-screen flex items-center justify-center">
     <div className="flex flex-col items-center space-y-4 animate-fade-in">
       <div className="w-12 h-12 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin"></div>
-      <p className="text-gray-600 dark:text-gray-400 animate-pulse">Loading...</p>
+      <p role="status" aria-live="polite" className="text-gray-600 dark:text-gray-400 animate-pulse">Loading...</p>
     </div>
   </div>
 );
@@ -59,6 +61,17 @@ const AppRoutes: React.FC = () => {
           </AuthLayout>
         </PublicRoute>
       } />
+      <Route path="/forgot-password" element={
+        <PublicRoute>
+          <AuthLayout>
+            <Suspense fallback={<PageLoading />}>
+              <AnimatedPage>
+                <ForgotPasswordPage />
+              </AnimatedPage>
+            </Suspense>
+          </AuthLayout>
+        </PublicRoute>
+      } />
 
       {/* Protected Routes */}
       <Route path="/" element={
@@ -69,7 +82,7 @@ const AppRoutes: React.FC = () => {
         {/* Default redirect */}
         <Route index element={<Navigate to="/dashboard" replace />} />
 
-        {/* Dashboard - All authenticated users */}
+        {/* Dashboard - Any signed-in demo user */}
         <Route path="dashboard" element={
           <Suspense fallback={<PageLoading />}>
             <AnimatedPage>
@@ -80,7 +93,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Analytics - Admin and Teacher only */}
         <Route path="analytics" element={
-          <ProtectedRoute requiredRole="admin">
+          <ProtectedRoute allowedRoles={['admin', 'teacher']}>
             <Suspense fallback={<PageLoading />}>
               <AnimatedPage>
                 <AnalyticsPage />
@@ -91,7 +104,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Students - Admin and Teacher only */}
         <Route path="students" element={
-          <ProtectedRoute requiredRole="admin">
+          <ProtectedRoute allowedRoles={['admin', 'teacher']}>
             <Suspense fallback={<PageLoading />}>
               <AnimatedPage>
                 <StudentsPage />
@@ -102,7 +115,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Student Detail - Admin and Teacher only */}
         <Route path="students/:id" element={
-          <ProtectedRoute requiredRole="admin">
+          <ProtectedRoute allowedRoles={['admin', 'teacher']}>
             <Suspense fallback={<PageLoading />}>
               <AnimatedPage>
                 <StudentDetailPage />
@@ -113,7 +126,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Classes - Admin and Teacher only */}
         <Route path="classes" element={
-          <ProtectedRoute requiredRole="admin">
+          <ProtectedRoute allowedRoles={['admin', 'teacher']}>
             <Suspense fallback={<PageLoading />}>
               <AnimatedPage>
                 <ClassesPage />
@@ -144,7 +157,7 @@ const AppRoutes: React.FC = () => {
           </ProtectedRoute>
         } />
 
-        {/* Alerts - All authenticated users */}
+        {/* Alerts - Any signed-in demo user */}
         <Route path="alerts" element={
           <Suspense fallback={<PageLoading />}>
             <AnimatedPage>
@@ -152,10 +165,17 @@ const AppRoutes: React.FC = () => {
             </AnimatedPage>
           </Suspense>
         } />
+        <Route path="interventions" element={
+          <Suspense fallback={<PageLoading />}>
+            <AnimatedPage>
+              <InterventionsPage />
+            </AnimatedPage>
+          </Suspense>
+        } />
 
         {/* Attendance register - Admin and Teacher only */}
         <Route path="attendance" element={
-          <ProtectedRoute requiredRole="admin">
+          <ProtectedRoute allowedRoles={['admin', 'teacher']}>
             <Suspense fallback={<PageLoading />}>
               <AnimatedPage>
                 <AttendancePage />
@@ -166,7 +186,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Teachers - Admin and Teacher only */}
         <Route path="teachers" element={
-          <ProtectedRoute requiredRole="admin">
+          <ProtectedRoute allowedRoles={['admin', 'teacher']}>
             <Suspense fallback={<PageLoading />}>
               <AnimatedPage>
                 <TeachersPage />
@@ -177,7 +197,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Teacher Detail - Admin and Teacher only */}
         <Route path="teachers/:id" element={
-          <ProtectedRoute requiredRole="admin">
+          <ProtectedRoute allowedRoles={['admin', 'teacher']}>
             <Suspense fallback={<PageLoading />}>
               <AnimatedPage>
                 <TeacherDetailPage />
@@ -186,7 +206,7 @@ const AppRoutes: React.FC = () => {
           </ProtectedRoute>
         } />
 
-        {/* Notifications - All authenticated users */}
+        {/* Notifications - Any signed-in demo user */}
         <Route path="notifications" element={
           <Suspense fallback={<PageLoading />}>
             <AnimatedPage>
@@ -197,7 +217,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Subjects - Admin and Teacher only */}
         <Route path="subjects" element={
-          <ProtectedRoute requiredRole="admin">
+          <ProtectedRoute allowedRoles={['admin', 'teacher']}>
             <Suspense fallback={<PageLoading />}>
               <AnimatedPage>
                 <SubjectsPage />
@@ -208,7 +228,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Timetable - Admin and Teacher only */}
         <Route path="timetable" element={
-          <ProtectedRoute requiredRole="admin">
+          <ProtectedRoute allowedRoles={['admin', 'teacher']}>
             <Suspense fallback={<PageLoading />}>
               <AnimatedPage>
                 <TimetablePage />
@@ -219,7 +239,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Reports - Admin and Teacher only */}
         <Route path="reports" element={
-          <ProtectedRoute requiredRole="admin">
+          <ProtectedRoute allowedRoles={['admin', 'teacher']}>
             <Suspense fallback={<PageLoading />}>
               <AnimatedPage>
                 <ReportsPage />
@@ -228,7 +248,7 @@ const AppRoutes: React.FC = () => {
           </ProtectedRoute>
         } />
 
-        {/* Settings - All authenticated users */}
+        {/* Settings - Any signed-in demo user */}
         <Route path="settings" element={
           <Suspense fallback={<PageLoading />}>
             <AnimatedPage>
@@ -237,7 +257,7 @@ const AppRoutes: React.FC = () => {
           </Suspense>
         } />
 
-        {/* Profile - All authenticated users */}
+        {/* Profile - Any signed-in demo user */}
         <Route path="profile" element={
           <Suspense fallback={<PageLoading />}>
             <AnimatedPage>

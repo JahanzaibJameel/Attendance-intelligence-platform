@@ -1,6 +1,7 @@
+import { useEffect, useState } from 'react';
 import { BrowserRouter as Router } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Toaster } from 'sonner';
+import { toast, Toaster } from 'sonner';
 
 // Layout Components
 import AppRoutes from './routing/AppRoutes';
@@ -16,6 +17,9 @@ import { PWAProvider } from './utils/pwa';
 import { GamificationProvider } from './components/gamification/GamificationContext';
 import { AnalyticsProvider } from './components/analytics/AdvancedAnalytics';
 import { BulkActionsProvider } from './components/bulk/BulkActionsContext';
+import { DEMO_PERSISTENCE_ERROR_EVENT, type DemoPersistenceErrorEvent } from './services/storage/persistenceErrors';
+import { initializeDemoData } from './services/storage/initializeDemoData';
+import { demoQueryKeys } from './hooks/useDemoData';
 
 // Create optimized QueryClient with production-ready configuration
 const queryClient = new QueryClient({
@@ -34,7 +38,7 @@ const queryClient = new QueryClient({
       refetchOnReconnect: true,
     },
     mutations: {
-      retry: 1,
+      retry: 0,
     },
   },
 });
@@ -67,7 +71,45 @@ const ErrorFallback = ({ error, resetErrorBoundary }: {
   </div>
 );
 
-function App() {
+interface AppProps {
+  initialPersistenceError?: string | null;
+}
+
+function App({ initialPersistenceError = null }: AppProps) {
+  const [storageError, setStorageError] = useState(initialPersistenceError);
+  const [retryingStorage, setRetryingStorage] = useState(false);
+
+  useEffect(() => {
+    const handlePersistenceError = (event: Event) => {
+      toast.error('Demo changes may not persist', { description: (event as DemoPersistenceErrorEvent).detail.message });
+    };
+
+    window.addEventListener(DEMO_PERSISTENCE_ERROR_EVENT, handlePersistenceError);
+    return () => window.removeEventListener(DEMO_PERSISTENCE_ERROR_EVENT, handlePersistenceError);
+  }, []);
+
+  const retryStorageInitialization = async () => {
+    setRetryingStorage(true);
+    try {
+      const error = await initializeDemoData();
+      if (error) {
+        setStorageError(error);
+        toast.error('Browser storage is still unavailable', { description: error });
+        return;
+      }
+
+      setStorageError(null);
+      await queryClient.invalidateQueries({ queryKey: demoQueryKeys.all });
+      toast.success('Browser storage is ready');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not retry browser storage setup.';
+      setStorageError(message);
+      toast.error('Could not restore browser storage', { description: message });
+    } finally {
+      setRetryingStorage(false);
+    }
+  };
+
   return (
     <AppErrorBoundary FallbackComponent={ErrorFallback}>
       <QueryClientProvider client={queryClient}>
@@ -81,6 +123,25 @@ function App() {
                       <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
                         <AppRoutes />
                       </Router>
+                      {storageError && (
+                        <aside role="alert" className="fixed inset-x-0 top-16 z-[60] border-b border-warning-300 bg-warning-50 px-4 py-3 text-warning-900 shadow-md dark:border-warning-800 dark:bg-warning-950 dark:text-warning-100 sm:px-6">
+                          <div className="mx-auto flex max-w-7xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                              <p className="text-sm font-semibold">Saved demo data could not be loaded.</p>
+                              <p className="mt-1 text-sm">You can continue with temporary in-memory data. Changes may not survive a reload. {storageError}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void retryStorageInitialization()}
+                              disabled={retryingStorage}
+                              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-warning-500 px-3 py-2 text-sm font-medium hover:bg-warning-100 disabled:cursor-wait disabled:opacity-60 dark:border-warning-700 dark:hover:bg-warning-900/50"
+                            >
+                              {retryingStorage && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />}
+                              {retryingStorage ? 'Retrying storage…' : 'Retry storage'}
+                            </button>
+                          </div>
+                        </aside>
+                      )}
 
                       {/* Global Toast Notifications */}
                       <Toaster 

@@ -5,6 +5,7 @@ import App from './App.tsx'
 // Import design tokens (must be first)
 import './styles/design-tokens.css'
 import './styles/index.css'
+import { initializeDemoData } from './services/storage/initializeDemoData'
 
 // Initialize theme before rendering
 const initializeTheme = () => {
@@ -23,11 +24,31 @@ const initializeTheme = () => {
   html.classList.remove(useDark ? 'light' : 'dark');
 }
 
-// Initialize theme before app renders
-initializeTheme()
+const bootstrap = async (): Promise<void> => {
+  initializeTheme();
+  const rootElement = document.getElementById('root');
+  if (!rootElement) throw new Error('The application root element was not found.');
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-)
+  const root = ReactDOM.createRoot(rootElement);
+  root.render(
+    <div role="status" aria-live="polite" className="flex min-h-screen items-center justify-center bg-gray-50 p-6 text-gray-700 dark:bg-gray-950 dark:text-gray-300">
+      <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+        <span aria-hidden="true" className="h-5 w-5 animate-spin rounded-full border-2 border-primary-600 border-t-transparent" />
+        <span>Preparing browser-local demo data…</span>
+      </div>
+    </div>,
+  );
+
+  const persistenceError = await initializeDemoData();
+  if (persistenceError) {
+    console.error('Demo data persistence is unavailable; starting with in-memory seed data.', persistenceError);
+  }
+
+  root.render(
+    <React.StrictMode>
+      <App initialPersistenceError={persistenceError} />
+    </React.StrictMode>,
+  );
+};
+
+void bootstrap();

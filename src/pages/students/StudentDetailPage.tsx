@@ -1,9 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Mail, Phone, Calendar, AlertTriangle, AlertCircle } from 'lucide-react';
 import { demoData } from '../../services/demoData';
+import { StudentEditDialog } from '../../components/students/StudentEditDialog';
+import { toast } from 'sonner';
 import type { Student } from '../../types';
+import { demoQueryKeys, useDemoDataQuery } from '../../hooks/useDemoData';
+import { QueryErrorState } from '../../components/ui/QueryErrorState';
 
 const STATUS_TONE: Record<string, string> = {
   Present: 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400',
@@ -15,47 +19,34 @@ const STATUS_TONE: Record<string, string> = {
 const StudentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [student, setStudent] = useState<Student | null>(null);
-  const [recentAttendance, setRecentAttendance] = useState<Array<{ date: string; status: string; markedBy: string }>>([]);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
+  const studentQuery = useDemoDataQuery(demoQueryKeys.student(id ?? ''), async () => {
+    if (!id) return { student: null, recentAttendance: [] };
+    const found = await demoData.getStudent(id);
+    if (!found) return { student: null, recentAttendance: [] };
 
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      if (!id) {
-        if (active) { setNotFound(true); setLoading(false); }
-        return;
-      }
-      const found = await demoData.getStudent(id);
-      if (!active) return;
-      if (found) {
-        setStudent(found);
-        setNotFound(false);
-        // Load the last 14 days of the student's class register
-        const dates: string[] = [];
-        const today = new Date();
-        for (let d = 0; d < 14; d++) {
-          const dt = new Date(today);
-          dt.setDate(today.getDate() - d);
-          dates.push(dt.toISOString().split('T')[0]);
-        }
-        const rows: Array<{ date: string; status: string; markedBy: string }> = [];
-        await Promise.all(dates.map(async (date) => {
-          const reg = await demoData.getRegister(found.classId, date);
-          const mine = reg.find((r) => r.student.id === id);
-          if (mine) rows.push({ date, status: mine.status, markedBy: 'Class teacher' });
-        }));
-        rows.sort((a, b) => a.date.localeCompare(b.date));
-        if (active) setRecentAttendance(rows);
-      } else {
-        setNotFound(true);
-      }
-      setLoading(false);
+    const dates: string[] = [];
+    const today = new Date();
+    for (let d = 0; d < 14; d++) {
+      const dt = new Date(today);
+      dt.setDate(today.getDate() - d);
+      dates.push(dt.toISOString().split('T')[0]);
+    }
+    const rows = await Promise.all(dates.map(async (date) => {
+      const register = await demoData.getRegister(found.classId, date);
+      const record = register.find((item) => item.student.id === id);
+      return record ? { date, status: record.status, markedBy: 'Class teacher' } : null;
+    }));
+
+    return {
+      student: found,
+      recentAttendance: rows.filter((row): row is NonNullable<typeof row> => row !== null).sort((a, b) => a.date.localeCompare(b.date)),
     };
-    load();
-    return () => { active = false; };
-  }, [id]);
+  });
+  const student = studentQuery.data?.student ?? null;
+  const recentAttendance = studentQuery.data?.recentAttendance ?? [];
+  const loading = studentQuery.isLoading;
+  const notFound = !loading && !studentQuery.error && !student;
+  const [editing, setEditing] = useState(false);
 
   if (notFound) {
     return (
@@ -87,6 +78,9 @@ const StudentDetailPage: React.FC = () => {
   }
 
   if (loading || !student) {
+    if (studentQuery.error) {
+      return <div className="p-8"><QueryErrorState error={studentQuery.error} onRetry={() => { void studentQuery.refetch(); }} isRetrying={studentQuery.isFetching} /></div>;
+    }
     return (
       <div className="p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-6">
         <div className="h-6 w-40 bg-slate-200 dark:bg-slate-700 rounded animate-pulse" />
@@ -154,15 +148,26 @@ const StudentDetailPage: React.FC = () => {
             </div>
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
-            <button className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-600 transition-colors text-sm sm:text-base">
+            <button onClick={() => setEditing(true)} className="px-4 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-600 transition-colors text-sm sm:text-base">
               Edit Student
             </button>
-            <button className="px-4 py-2 bg-gradient-to-r from-primary-500 to-secondary-500 text-white rounded-lg hover:from-primary-600 hover:to-secondary-600 transition-all text-sm sm:text-base">
-              Send Alert
+            <button onClick={() => navigate(`/interventions?studentId=${encodeURIComponent(student.id)}`)} className="px-4 py-2 bg-gradient-to-r from-primary-500 to-secondary-500 text-white rounded-lg hover:from-primary-600 hover:to-secondary-600 transition-all text-sm sm:text-base">
+              Create intervention
             </button>
           </div>
         </div>
       </motion.div>
+
+      {editing && (
+        <StudentEditDialog
+          student={student}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            toast.success('Student updated', { description: 'Changes persist locally in this browser.' });
+          }}
+        />
+      )}
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">

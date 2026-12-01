@@ -1,12 +1,16 @@
-import type { Student, Teacher, Class, AttendanceRecord, AttendanceStatus, Notification, Holiday, UserRole } from '../types';
+import type { Student, Teacher, Class, AttendanceRecord, AttendanceStatus, Notification, Holiday, UserRole, StudentStatus } from '../types';
 import { filterStudents, sortStudents, paginate, type StudentQuery, type Page } from './queryUtils';
 import { validateTerm, findTermConflict, isValidISODate, findScheduleConflict, isValidTimeOrder } from './validation';
+import { createIndexedDbRepository } from './repositories/implementations/indexeddb/repositories';
+import type { ObjectStoreName } from './storage/migrations';
+import { loadPreferences } from '../utils/settingsStore';
+import { reportDemoPersistenceError } from './storage/persistenceErrors';
 
 // ---------------------------------------------------------------------------
 // Frontend demo data-service.
 // Deterministic in-memory data behind an async (fetch-like) API so pages wire
 // real loading/empty/error states and shared business logic — WITHOUT a backend
-// or any claim of persistence/authentication. Resets on reload.
+// or any claim of server persistence/authentication. Core demo mutations are mirrored to IndexedDB.
 // ---------------------------------------------------------------------------
 
 const FIRST = ['Ali', 'Ahmed', 'Fatima', 'Ayesha', 'Hassan', 'Zainab', 'Maryam', 'Omar', 'Usman', 'Sara', 'Bilal', 'Hina'];
@@ -207,12 +211,101 @@ const deriveAlerts = (): DerivedAlert[] => {
   return out;
 };
 
-// In-session mutable store for demo interactions (NOT persisted).
+// In-memory maps hydrate from IndexedDB and mirror supported demo mutations.
 const marks = new Map<string, Record<string, AttendanceStatus>>();
 const alertStatus = new Map<string, AlertStatus>();
 let notifs: Notification[] = notifications.map((n) => ({ ...n }));
 
 const delay = (ms = 140) => new Promise((res) => setTimeout(res, ms));
+
+const repository = <T extends { id: string }>(storeName: ObjectStoreName) =>
+  createIndexedDbRepository<T>(storeName);
+
+const cloneStudent = (student: Student): Student => ({ ...student });
+const cloneClass = (classItem: Class): Class => ({
+  ...classItem,
+  schedule: classItem.schedule.map((period) => ({ ...period })),
+});
+
+const persistCollection = async (storeName: ObjectStoreName, records: Array<{ id: string }>) => {
+  if (!globalThis.indexedDB) return;
+  try {
+    await repository(storeName).replaceAll(records);
+  } catch (error) {
+    reportDemoPersistenceError(storeName, error);
+  }
+};
+
+const persistAttendanceRecords = async (records: AttendanceRecord[]) => {
+  if (!globalThis.indexedDB) return;
+  try {
+    const attendanceRepository = repository<AttendanceRecord>('attendance');
+    const existing = await attendanceRepository.getAll();
+    const replacements = new Map(existing.map((record) => [record.id, record]));
+    for (const record of records) replacements.set(record.id, record);
+    await attendanceRepository.replaceAll(Array.from(replacements.values()));
+  } catch (error) {
+    reportDemoPersistenceError('attendance', error);
+  }
+};
+
+export const hydrateDemoDataFromIndexedDb = async (): Promise<void> => {
+  if (!globalThis.indexedDB) return;
+
+  try {
+    const [storedStudents, storedClasses, storedTeachers, storedSubjects, storedTimetable, storedNotifications,
+      storedUsers, storedAcademics, storedCorrections, storedAttendance, storedAlerts] = await Promise.all([
+      repository<Student>('students').getAll(),
+      repository<Class>('classes').getAll(),
+      repository<Teacher>('teachers').getAll(),
+      repository<Subject>('subjects').getAll(),
+      repository<TimetableEntry>('timetable').getAll(),
+      repository<Notification>('notifications').getAll(),
+      repository<UserRow>('users').getAll(),
+      repository<(Term & { kind: 'term' }) | (Holiday & { kind: 'holiday' })>('academics').getAll(),
+      repository<AttendanceCorrection>('auditHistory').getAll(),
+      repository<AttendanceRecord>('attendance').getAll(),
+      repository<DerivedAlert>('alerts').getAll(),
+    ]);
+
+    students.splice(0, students.length, ...storedStudents);
+    classes.splice(0, classes.length, ...storedClasses);
+    teachers.splice(0, teachers.length, ...storedTeachers);
+    subjects.splice(0, subjects.length, ...storedSubjects);
+    timetable = storedTimetable;
+    notifs = storedNotifications;
+    users.splice(0, users.length, ...storedUsers);
+    corrections = storedCorrections;
+
+    const storedTerms = storedAcademics.filter((item): item is Term & { kind: 'term' } => item.kind === 'term');
+    const storedHolidays = storedAcademics.filter((item): item is Holiday & { kind: 'holiday' } => item.kind === 'holiday');
+    terms = storedTerms.map(({ id, name, startDate, endDate, status }) => ({ id, name, startDate, endDate, status }));
+    holidays = storedHolidays.map(({ id, date, name, type, recurring, description }) => ({
+      id,
+      date,
+      name,
+      type,
+      recurring,
+      description,
+    }));
+
+    marks.clear();
+    for (const record of storedAttendance) {
+      const key = `${record.classId}|${record.date}`;
+      marks.set(key, { ...marks.get(key), [record.studentId]: record.status });
+    }
+
+    alertStatus.clear();
+    for (const alert of storedAlerts) {
+      if (alert.status === 'acknowledged' || alert.status === 'dismissed') {
+        alertStatus.set(alert.id, alert.status);
+      }
+    }
+  } catch (error) {
+    const detail = error instanceof Error ? ` ${error.message}` : '';
+    throw new Error(`Could not hydrate demo data from IndexedDB.${detail}`);
+  }
+};
 
 function hashDate(date: string): number {
   let h = 0;
@@ -232,35 +325,133 @@ export const demoData = {
     await delay();
     const filtered = filterStudents(students, query);
     const sorted = sortStudents(filtered, query.sort, query.dir);
-    return paginate(sorted, query.page, query.pageSize);
+    const page = paginate(sorted, query.page, query.pageSize);
+    return { ...page, items: page.items.map(cloneStudent) };
   },
   async listClasses(): Promise<Class[]> {
     await delay();
-    return classes;
+    return classes.map(cloneClass);
+  },
+  async addClass(input: Class): Promise<{ ok: boolean; error?: string }> {
+    await delay(120);
+    const grade = input.grade.trim();
+    const section = input.section.trim().toUpperCase();
+    if (!grade || !section) return { ok: false, error: 'Grade and section are required' };
+    if (classes.some((c) => c.grade.toLowerCase() === grade.toLowerCase() && c.section.toLowerCase() === section.toLowerCase())) {
+      return { ok: false, error: 'That grade and section already exists' };
+    }
+    if (!Number.isInteger(input.capacity) || input.capacity < 1) return { ok: false, error: 'Capacity must be at least one student' };
+    if (input.teacherId && !teachers.some((t) => t.id === input.teacherId)) return { ok: false, error: 'Select a valid teacher' };
+    classes.push({ ...input, name: grade, grade, section, totalStudents: 0, currentEnrollment: 0 });
+    await persistCollection('classes', classes);
+    return { ok: true };
+  },
+  async updateClass(id: string, patch: Class): Promise<{ ok: boolean; error?: string }> {
+    await delay(120);
+    const current = classes.find((c) => c.id === id);
+    if (!current) return { ok: false, error: 'Class not found' };
+    const grade = patch.grade.trim();
+    const section = patch.section.trim().toUpperCase();
+    if (!grade || !section) return { ok: false, error: 'Grade and section are required' };
+    if (classes.some((c) => c.id !== id && c.grade.toLowerCase() === grade.toLowerCase() && c.section.toLowerCase() === section.toLowerCase())) {
+      return { ok: false, error: 'That grade and section already exists' };
+    }
+    if (!Number.isInteger(patch.capacity) || patch.capacity < current.currentEnrollment) return { ok: false, error: `Capacity cannot be below current enrollment (${current.currentEnrollment})` };
+    if (patch.teacherId && !teachers.some((t) => t.id === patch.teacherId)) return { ok: false, error: 'Select a valid teacher' };
+    Object.assign(current, patch, { name: grade, grade, section, updatedAt: new Date().toISOString() });
+    for (const student of students.filter((s) => s.classId === id)) {
+      student.class = grade;
+      student.section = section;
+    }
+    await persistCollection('classes', classes);
+    await persistCollection('students', students);
+    return { ok: true };
+  },
+  async deleteClass(id: string): Promise<{ ok: boolean; error?: string }> {
+    await delay(120);
+    if (students.some((s) => s.classId === id) || subjects.some((s) => s.classId === id) || timetable.some((t) => t.classId === id)) {
+      return { ok: false, error: 'Class is referenced by students, subjects, or timetable entries' };
+    }
+    const index = classes.findIndex((c) => c.id === id);
+    if (index < 0) return { ok: false, error: 'Class not found' };
+    classes.splice(index, 1);
+    await persistCollection('classes', classes);
+    return { ok: true };
   },
   async getClass(id: string): Promise<Class | undefined> {
     await delay();
-    return classes.find((c) => c.id === id);
+    const classItem = classes.find((c) => c.id === id);
+    return classItem ? cloneClass(classItem) : undefined;
   },
   async getStudent(id: string): Promise<Student | undefined> {
     await delay();
-    return students.find((s) => s.id === id);
+    const student = students.find((s) => s.id === id);
+    return student ? cloneStudent(student) : undefined;
+  },
+  async updateStudent(
+    id: string,
+    patch: Partial<Pick<Student, 'name' | 'email' | 'phone' | 'classId' | 'status' | 'riskLevel'>>,
+  ): Promise<{ ok: boolean; student?: Student; error?: string }> {
+    await delay(120);
+    const current = students.find((s) => s.id === id);
+    if (!current) return { ok: false, error: 'Student not found' };
+    const name = patch.name?.trim() ?? current.name;
+    const email = patch.email?.trim() ?? current.email;
+    const previousClassId = current.classId;
+    const classId = patch.classId ?? current.classId;
+    if (!name) return { ok: false, error: 'Name is required' };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: 'Enter a valid email' };
+    if (students.some((s) => s.id !== id && s.email.toLowerCase() === email.toLowerCase())) return { ok: false, error: 'Email is already used by another student' };
+    const nextClass = classes.find((c) => c.id === classId);
+    if (!nextClass) return { ok: false, error: 'Select a valid class' };
+    if (classId !== current.classId && nextClass.currentEnrollment >= nextClass.capacity) return { ok: false, error: 'Selected class is at capacity' };
+    const previousClass = classes.find((c) => c.id === previousClassId);
+    if (previousClass && classId !== previousClassId) previousClass.currentEnrollment = Math.max(0, previousClass.currentEnrollment - 1);
+    nextClass.currentEnrollment += classId === previousClassId ? 0 : 1;
+    nextClass.totalStudents = nextClass.currentEnrollment;
+    Object.assign(current, patch, {
+      name,
+      email,
+      classId,
+      class: nextClass.grade,
+      section: nextClass.section,
+      phone: patch.phone?.trim() || undefined,
+      updatedAt: new Date().toISOString(),
+    });
+    if (previousClass && classId !== previousClassId) previousClass.totalStudents = previousClass.currentEnrollment;
+    await persistCollection('students', students);
+    await persistCollection('classes', classes);
+    return { ok: true, student: { ...current } };
+  },
+  async updateStudentsStatus(ids: string[], status: StudentStatus): Promise<number> {
+    await delay(120);
+    let updated = 0;
+    for (const student of students) {
+      if (ids.includes(student.id)) {
+        student.status = status;
+        student.updatedAt = new Date().toISOString();
+        updated++;
+      }
+    }
+    await persistCollection('students', students);
+    return updated;
   },
   async listStudentsByClass(classId: string): Promise<Student[]> {
     await delay();
-    return students.filter((s) => s.classId === classId);
+    return students.filter((s) => s.classId === classId).map(cloneStudent);
   },
   async listTeachers(): Promise<Teacher[]> {
     await delay();
-    return teachers;
+    return teachers.map((teacher) => ({ ...teacher }));
   },
   async getTeacher(id: string): Promise<Teacher | undefined> {
     await delay();
-    return teachers.find((t) => t.id === id);
+    const teacher = teachers.find((t) => t.id === id);
+    return teacher ? { ...teacher } : undefined;
   },
   async teacherClasses(teacherId: string): Promise<Class[]> {
     await delay();
-    return classes.filter((c) => c.teacherId === teacherId);
+    return classes.filter((c) => c.teacherId === teacherId).map(cloneClass);
   },
 
   async getRegister(classId: string, date: string): Promise<Array<{ student: Student; status: AttendanceStatus }>> {
@@ -269,7 +460,7 @@ export const demoData = {
     const store = marks.get(key) ?? {};
     return students
       .filter((s) => s.classId === classId)
-      .map((student, idx) => ({ student, status: store[student.id] ?? defaultStatus(idx, date) }));
+      .map((student, idx) => ({ student: cloneStudent(student), status: store[student.id] ?? defaultStatus(idx, date) }));
   },
   async saveRegister(classId: string, date: string, entries: Array<{ studentId: string; status: AttendanceStatus }>): Promise<AttendanceRecord[]> {
     await delay(120);
@@ -287,33 +478,48 @@ export const demoData = {
       updatedAt: now,
     }));
     marks.set(key, { ...marks.get(key), ...Object.fromEntries(entries.map((e) => [e.studentId, e.status])) });
+    await persistAttendanceRecords(saved);
     return saved;
   },
 
   async listNotifications(): Promise<Notification[]> {
     await delay();
-    return notifs;
+    const preferences = loadPreferences();
+    return notifs.filter((notification) => {
+      if ((notification.type === 'attendance' || notification.type === 'alert') && !preferences.attendanceAlerts) return false;
+      if (notification.type === 'report' && !preferences.weeklyReports) return false;
+      return true;
+    }).map((notification) => ({ ...notification }));
   },
   async setNotificationRead(id: string, read = true): Promise<void> {
     notifs = notifs.map((n) => (n.id === id ? { ...n, read } : n));
+    await persistCollection('notifications', notifs);
   },
   async setAllNotificationsRead(): Promise<void> {
     notifs = notifs.map((n) => ({ ...n, read: true }));
+    await persistCollection('notifications', notifs);
   },
   async clearNotifications(): Promise<void> {
     notifs = [];
+    await persistCollection('notifications', notifs);
   },
 
-  async listSubjects(): Promise<Subject[]> { await delay(); return subjects; },
-  async getSubject(id: string): Promise<Subject | undefined> { await delay(); return subjects.find((s) => s.id === id); },
-  async listTerms(): Promise<Term[]> { await delay(); return terms; },
-  async listHolidays(): Promise<Holiday[]> { await delay(); return holidays; },
-  async listUsers(): Promise<UserRow[]> { await delay(); return users; },
+  async listSubjects(): Promise<Subject[]> { await delay(); return subjects.map((subject) => ({ ...subject })); },
+  async getSubject(id: string): Promise<Subject | undefined> { await delay(); const subject = subjects.find((s) => s.id === id); return subject ? { ...subject } : undefined; },
+  async listTerms(): Promise<Term[]> { await delay(); return terms.map((term) => ({ ...term })); },
+  async listHolidays(): Promise<Holiday[]> { await delay(); return holidays.map((holiday) => ({ ...holiday })); },
+  async listUsers(): Promise<UserRow[]> { await delay(); return users.map((user) => ({ ...user })); },
   async listAlerts(): Promise<DerivedAlert[]> { await delay(); return deriveAlerts(); },
-  async setAlertStatus(id: string, status: AlertStatus): Promise<void> { alertStatus.set(id, status); },
-  async setAllAlertsStatus(status: AlertStatus): Promise<void> { for (const a of deriveAlerts()) alertStatus.set(a.id, status); },
-  async listTimetable(classId?: string): Promise<TimetableEntry[]> { await delay(); return classId ? timetable.filter((t) => t.classId === classId) : timetable; },
-  async timetable(classId: string): Promise<TimetableEntry[]> { await delay(); return timetable.filter((t) => t.classId === classId); },
+  async setAlertStatus(id: string, status: AlertStatus): Promise<void> {
+    alertStatus.set(id, status);
+    await persistCollection('alerts', deriveAlerts());
+  },
+  async setAllAlertsStatus(status: AlertStatus): Promise<void> {
+    for (const a of deriveAlerts()) alertStatus.set(a.id, status);
+    await persistCollection('alerts', deriveAlerts());
+  },
+  async listTimetable(classId?: string): Promise<TimetableEntry[]> { await delay(); return (classId ? timetable.filter((t) => t.classId === classId) : timetable).map((entry) => ({ ...entry })); },
+  async timetable(classId: string): Promise<TimetableEntry[]> { await delay(); return timetable.filter((t) => t.classId === classId).map((entry) => ({ ...entry })); },
   async teacherTimetable(teacherId: string): Promise<Array<{ className: string; entries: TimetableEntry[] }>> {
     await delay();
     const byClass = new Map<string, TimetableEntry[]>();
@@ -321,7 +527,10 @@ export const demoData = {
       if (!byClass.has(t.classId)) byClass.set(t.classId, []);
       byClass.get(t.classId)!.push(t);
     }
-    return Array.from(byClass.entries()).map(([classId, entries]) => ({ className: classLabelOf(classId), entries }));
+    return Array.from(byClass.entries()).map(([classId, entries]) => ({
+      className: classLabelOf(classId),
+      entries: entries.map((entry) => ({ ...entry })),
+    }));
   },
   async addTimetableEntry(input: TimetableEntry): Promise<{ ok: boolean; error?: string }> {
     await delay(120);
@@ -332,6 +541,7 @@ export const demoData = {
     if (!isValidTimeOrder(input.start, input.end)) return { ok: false, error: 'End time must be after start time' };
     if (findScheduleConflict(timetable, input)) return { ok: false, error: 'Conflicts with another lesson for this teacher/class' };
     timetable = [...timetable, input];
+    await persistCollection('timetable', timetable);
     return { ok: true };
   },
   async updateTimetableEntry(id: string, patch: TimetableEntry): Promise<{ ok: boolean; error?: string }> {
@@ -341,11 +551,13 @@ export const demoData = {
     if (!isValidTimeOrder(merged.start, merged.end)) return { ok: false, error: 'End time must be after start time' };
     if (findScheduleConflict(timetable, merged)) return { ok: false, error: 'Conflicts with another lesson for this teacher/class' };
     timetable = timetable.map((t) => (t.id === id ? merged : t));
+    await persistCollection('timetable', timetable);
     return { ok: true };
   },
   async deleteTimetableEntry(id: string): Promise<{ ok: boolean; error?: string }> {
     await delay(120);
     timetable = timetable.filter((t) => t.id !== id);
+    await persistCollection('timetable', timetable);
     return { ok: true };
   },
   async addSubject(input: Subject): Promise<{ ok: boolean; error?: string }> {
@@ -357,6 +569,7 @@ export const demoData = {
     if (!teachers.some((t) => t.id === input.teacherId)) return { ok: false, error: 'Select a valid teacher' };
     if (subjects.some((s) => s.name.toLowerCase() === name.toLowerCase() || s.code.toLowerCase() === code.toLowerCase())) return { ok: false, error: 'Duplicate subject name or code' };
     subjects = [...subjects, { ...input, name, code }];
+    await persistCollection('subjects', subjects);
     return { ok: true };
   },
   async updateSubject(id: string, patch: Subject): Promise<{ ok: boolean; error?: string }> {
@@ -367,12 +580,14 @@ export const demoData = {
     if (!name || !code) return { ok: false, error: 'Name and code are required' };
     if (subjects.some((s) => s.id !== id && (s.name.toLowerCase() === name.toLowerCase() || s.code.toLowerCase() === code.toLowerCase()))) return { ok: false, error: 'Duplicate subject name or code' };
     subjects = subjects.map((s) => (s.id === id ? { ...merged, name, code } : s));
+    await persistCollection('subjects', subjects);
     return { ok: true };
   },
   async deleteSubject(id: string): Promise<{ ok: boolean; error?: string }> {
     await delay(120);
     if (timetable.some((t) => t.subjectId === id)) return { ok: false, error: 'Referenced by timetable entries — remove those lessons first' };
     subjects = subjects.filter((s) => s.id !== id);
+    await persistCollection('subjects', subjects);
     return { ok: true };
   },
 
@@ -413,7 +628,7 @@ export const demoData = {
     }));
     const rows: Array<Array<string | number>> = [['Date', 'Student', 'Roll', 'Status']];
     for (const date of dates.slice().reverse()) rows.push([date, student.name, student.rollNumber, byDate[date]]);
-    return { student, rows };
+    return { student: cloneStudent(student), rows };
   },
 
   // --- Users (demo session) ---
@@ -422,6 +637,7 @@ export const demoData = {
     const u = users.find((x) => x.id === id);
     if (!u) return null;
     Object.assign(u, patch);
+    await persistCollection('users', users);
     return { ...u };
   },
 
@@ -434,6 +650,10 @@ export const demoData = {
     if (duplicate) return { ok: false, error: 'A term with this name already exists' };
     if (overlap) return { ok: false, error: `Overlaps "${overlap.name}"` };
     terms = [...terms, input];
+    await persistCollection('academics', [
+      ...terms.map((term) => ({ ...term, kind: 'term' })),
+      ...holidays.map((holiday) => ({ ...holiday, kind: 'holiday' })),
+    ]);
     return { ok: true };
   },
   async updateTerm(id: string, patch: Term): Promise<{ ok: boolean; error?: string }> {
@@ -445,6 +665,10 @@ export const demoData = {
     if (duplicate) return { ok: false, error: 'A term with this name already exists' };
     if (overlap) return { ok: false, error: `Overlaps "${overlap.name}"` };
     terms = terms.map((t) => (t.id === id ? merged : t));
+    await persistCollection('academics', [
+      ...terms.map((term) => ({ ...term, kind: 'term' })),
+      ...holidays.map((holiday) => ({ ...holiday, kind: 'holiday' })),
+    ]);
     return { ok: true };
   },
   async deleteTerm(id: string): Promise<{ ok: boolean; error?: string }> {
@@ -452,6 +676,10 @@ export const demoData = {
     const referenced = classes.some((c) => c.academicYear === terms.find((t) => t.id === id)?.name);
     if (referenced) return { ok: false, error: 'Referenced by a class — reassign it first' };
     terms = terms.filter((t) => t.id !== id);
+    await persistCollection('academics', [
+      ...terms.map((term) => ({ ...term, kind: 'term' })),
+      ...holidays.map((holiday) => ({ ...holiday, kind: 'holiday' })),
+    ]);
     return { ok: true };
   },
 
@@ -464,6 +692,10 @@ export const demoData = {
       return { ok: false, error: 'A holiday with this date or name already exists' };
     }
     holidays = [...holidays, input];
+    await persistCollection('academics', [
+      ...terms.map((term) => ({ ...term, kind: 'term' })),
+      ...holidays.map((holiday) => ({ ...holiday, kind: 'holiday' })),
+    ]);
     return { ok: true };
   },
   async updateHoliday(id: string, patch: Holiday): Promise<{ ok: boolean; error?: string }> {
@@ -475,11 +707,19 @@ export const demoData = {
       return { ok: false, error: 'A holiday with this date or name already exists' };
     }
     holidays = holidays.map((h) => (h.id === id ? merged : h));
+    await persistCollection('academics', [
+      ...terms.map((term) => ({ ...term, kind: 'term' })),
+      ...holidays.map((holiday) => ({ ...holiday, kind: 'holiday' })),
+    ]);
     return { ok: true };
   },
   async deleteHoliday(id: string): Promise<{ ok: boolean; error?: string }> {
     await delay(120);
     holidays = holidays.filter((h) => h.id !== id);
+    await persistCollection('academics', [
+      ...terms.map((term) => ({ ...term, kind: 'term' })),
+      ...holidays.map((holiday) => ({ ...holiday, kind: 'holiday' })),
+    ]);
     return { ok: true };
   },
 
@@ -498,13 +738,45 @@ export const demoData = {
       { id: `corr_${studentId}_${date}_${Date.now()}`, studentId, classId, date, previousStatus, newStatus, reason, correctedAt: new Date().toISOString() },
       ...corrections,
     ];
+    await persistCollection('auditHistory', corrections);
+    if (globalThis.indexedDB) {
+      const correctedRecord: AttendanceRecord = {
+        id: `att_${studentId}_${date}`,
+        studentId,
+        classId,
+        date,
+        status: newStatus,
+        markedBy: 'teacher_1',
+        timestamp: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      try {
+        await repository<AttendanceRecord>('attendance').create(correctedRecord);
+      } catch (error) {
+        reportDemoPersistenceError('attendance', error);
+      }
+    }
     return { ok: true, reason: previousStatus };
   },
   async listCorrections(): Promise<AttendanceCorrection[]> {
     await delay();
-    return corrections;
+    return corrections.map((correction) => ({ ...correction }));
   },
 };
 
+export interface DemoDataSnapshot {
+  readonly students: ReadonlyArray<Readonly<Student>>;
+  readonly teachers: ReadonlyArray<Readonly<Teacher>>;
+  readonly classes: ReadonlyArray<Readonly<Class>>;
+  readonly subjects: ReadonlyArray<Readonly<Subject>>;
+}
+
+export const getDemoDataSnapshot = (): DemoDataSnapshot => ({
+  students: students.map((student) => ({ ...student })),
+  teachers: teachers.map((teacher) => ({ ...teacher })),
+  classes: classes.map(cloneClass),
+  subjects: subjects.map((subject) => ({ ...subject })),
+});
+
 export type DemoData = typeof demoData;
-export { students as allStudents, teachers as allTeachers, classes as allClasses, subjects as allSubjects };

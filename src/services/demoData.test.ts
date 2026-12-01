@@ -1,13 +1,28 @@
 import { describe, it, expect } from 'vitest';
-import { demoData, allStudents, allClasses } from './demoData';
+import { demoData, getDemoDataSnapshot } from './demoData';
+import type { Class } from '../types';
 import { summarizeAttendance } from './queryUtils';
 
 describe('demoData service', () => {
+  it('returns detached copies instead of exposing mutable store records', async () => {
+    const first = getDemoDataSnapshot();
+    const originalName = first.students[0].name;
+    Object.assign(first.students[0], { name: 'External mutation' });
+
+    expect(getDemoDataSnapshot().students[0].name).toBe(originalName);
+    expect(getDemoDataSnapshot().students).not.toBe(first.students);
+
+    const listedClasses = await demoData.listClasses();
+    const originalGrade = listedClasses[0].grade;
+    listedClasses[0].grade = 'External mutation';
+    expect((await demoData.listClasses())[0].grade).toBe(originalGrade);
+  });
+
   it('lists all students (6 classes × 4) with pagination', async () => {
     const page = await demoData.listStudents({ pageSize: 8 });
     expect(page.total).toBe(24);
     expect(page.items.length).toBe(8);
-    expect(allStudents).toHaveLength(24);
+    expect(getDemoDataSnapshot().students).toHaveLength(24);
   });
 
   it('returns all students for the exact StudentsPage default query', async () => {
@@ -147,7 +162,7 @@ describe('demoData service', () => {
 
   it('creates subjects with duplicate/reference validation and reference-aware delete', async () => {
     const existing = await demoData.listSubjects();
-    const cls = allClasses[0].id;
+    const cls = getDemoDataSnapshot().classes[0].id;
     const tch = (await demoData.listTeachers())[0].id;
     // duplicate name
     expect((await demoData.addSubject({ id: 'x', name: existing[0].name, code: 'ZZZ', classId: cls, teacherId: tch })).error).toMatch(/duplicate/i);
@@ -185,24 +200,72 @@ describe('demoData service', () => {
 
   it('Reports class-summary averages equal the student-period mean (same basis as the Dashboard KPI)', async () => {
     const classSummary = await demoData.reportClassSummary();
-    for (const c of allClasses) {
-      const list = allStudents.filter((s) => s.classId === c.id);
+    const { classes, students } = getDemoDataSnapshot();
+    for (const c of classes) {
+      const list = students.filter((s) => s.classId === c.id);
       const expectedAvg = Math.round(list.reduce((a, s) => a + s.attendanceRate, 0) / list.length);
       const row = classSummary.find((r) => r[0] === `${c.grade}-${c.section}`);
       expect(row?.[2]).toBe(`${expectedAvg}%`);
     }
     // The overall dashboard KPI uses the same mean-of-attendanceRate basis.
-    const overall = Math.round(allStudents.reduce((a, s) => a + s.attendanceRate, 0) / allStudents.length);
+    const overall = Math.round(students.reduce((a, s) => a + s.attendanceRate, 0) / students.length);
     expect(overall).toBeGreaterThanOrEqual(0);
     expect(overall).toBeLessThanOrEqual(100);
   });
 
   it('register-derived rate is a single-day measure with one record per student (no double counting)', async () => {
     const today = new Date().toISOString().split('T')[0];
-    const regs = await Promise.all(allClasses.map((c) => demoData.getRegister(c.id, today)));
+    const { classes, students } = getDemoDataSnapshot();
+    const regs = await Promise.all(classes.map((c) => demoData.getRegister(c.id, today)));
     const summary = summarizeAttendance(regs.flat().map((r) => ({ status: r.status })));
-    expect(summary.marked).toBe(allStudents.length); // exactly one record per student
+    expect(summary.marked).toBe(students.length); // exactly one record per student
     expect(summary.rate).toBeGreaterThanOrEqual(0);
     expect(summary.rate).toBeLessThanOrEqual(100);
+  });
+
+  it('supports class CRUD with duplicate checks and reference-safe deletion', async () => {
+    const newClass: Class = {
+      id: 'class_test_crud',
+      name: '13',
+      grade: '13',
+      section: 'Z',
+      totalStudents: 0,
+      academicYear: '2025-2026',
+      capacity: 20,
+      currentEnrollment: 0,
+      schedule: [],
+      status: 'active',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    expect((await demoData.addClass(newClass)).ok).toBe(true);
+    expect((await demoData.addClass({ ...newClass, id: 'class_test_duplicate' })).error).toMatch(/already exists/i);
+    expect((await demoData.updateClass(newClass.id, { ...newClass, section: 'Y' })).ok).toBe(true);
+    expect((await demoData.deleteClass(newClass.id)).ok).toBe(true);
+    expect((await demoData.deleteClass('class_10a')).error).toMatch(/referenced/i);
+  });
+
+  it('validates student edits and updates class enrollment and bulk status', async () => {
+    const { students, classes } = getDemoDataSnapshot();
+    const original = students.find((student) => student.id === 'student_1')!;
+    const originalClassId = original.classId;
+    const targetClass = classes.find((item) => item.id !== originalClassId)!;
+    const originalName = original.name;
+    const originalEmail = original.email;
+    const originalStatus = original.status;
+    const targetEnrollment = targetClass.currentEnrollment;
+    expect((await demoData.updateStudent(original.id, { name: ' ' })).error).toMatch(/name/i);
+    const result = await demoData.updateStudent(original.id, {
+      name: 'Updated Student',
+      email: 'updated.student@example.com',
+      classId: targetClass.id,
+      status: 'suspended',
+    });
+    expect(result.student).toMatchObject({ name: 'Updated Student', classId: targetClass.id, status: 'suspended' });
+    const updatedClasses = await demoData.listClasses();
+    expect(updatedClasses.find((item) => item.id === targetClass.id)?.currentEnrollment).toBe(targetEnrollment + 1);
+    expect(updatedClasses.find((item) => item.id === originalClassId)?.currentEnrollment).toBe(3);
+    expect(await demoData.updateStudentsStatus([original.id], 'active')).toBe(1);
+    await demoData.updateStudent(original.id, { classId: originalClassId, name: originalName, email: originalEmail, status: originalStatus });
   });
 });

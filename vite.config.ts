@@ -59,5 +59,6 @@ export default defineConfig({
     target: 'es2015',
     outDir: 'dist',
     sourcemap: false,
+    chunkSizeWarningLimit: 500,
   },
 })

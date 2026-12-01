@@ -12,13 +12,15 @@
     "noEmit": true,
     "jsx": "react-jsx",
     "strict": true,
-"noUnusedLocals": true,
-  "noUnusedParameters": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noUncheckedSideEffectImports": true,
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
     "verbatimModuleSyntax": false,
-    "composite": true  // Add this
+    "composite": true
   },
   "include": ["src"],
   "exclude": [

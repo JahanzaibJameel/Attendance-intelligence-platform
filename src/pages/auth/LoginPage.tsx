@@ -39,7 +39,7 @@ const LoginPage: React.FC = () => {
           Welcome Back
         </h1>
         <p className="text-slate-600 dark:text-slate-400">
-          Sign in to your Attendance Intelligence Platform
+          Demo sign-in for the Attendance Intelligence Platform
         </p>
       </div>
 
@@ -93,17 +93,8 @@ const LoginPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Remember Me & Forgot Password */}
-        <div className="flex items-center justify-between">
-          <label className="flex items-center">
-            <input
-              type="checkbox"
-              className="w-4 h-4 text-primary-600 border-slate-300 rounded focus:ring-primary-500"
-            />
-            <span className="ml-2 text-sm text-slate-600 dark:text-slate-400">
-              Remember me
-            </span>
-          </label>
+        {/* Forgot Password */}
+        <div className="flex items-center justify-end">
           <Link
             to="/forgot-password"
             className="text-sm text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300 transition-colors"
@@ -132,13 +123,16 @@ const LoginPage: React.FC = () => {
       {/* Demo Accounts */}
       <div className="mt-8 p-4 bg-slate-50 dark:bg-slate-700 rounded-lg">
         <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-          Demo Accounts:
+          Demo accounts only — no real account is authenticated.
         </p>
         <div className="space-y-1 text-xs text-slate-600 dark:text-slate-400">
           <div>Admin: admin@example.com (Password: 123456)</div>
           <div>Teacher: teacher@example.com (Password: 123456)</div>
           <div>Student: student@example.com (Password: 123456)</div>
         </div>
+        <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">
+          The session and role are stored in this browser and can be changed by the user. Route checks are demo UI behavior, not security. Do not enter real credentials or sensitive data.
+        </p>
       </div>
     </div>
   );

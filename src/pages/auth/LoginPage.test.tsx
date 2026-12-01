@@ -26,4 +26,15 @@ describe('LoginPage — accessible form markup', () => {
     expect(screen.getByRole('button', { name: /show password/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /forgot password/i })).toBeInTheDocument();
   });
+
+  it('does not advertise unsupported remember-me behavior', () => {
+    renderLogin();
+    expect(screen.queryByText(/remember me/i)).not.toBeInTheDocument();
+  });
+
+  it('clearly identifies the sign-in and role checks as demo-only', () => {
+    renderLogin();
+    expect(screen.getByText(/demo sign-in/i)).toBeInTheDocument();
+    expect(screen.getByText(/route checks are demo UI behavior, not security/i)).toBeInTheDocument();
+  });
 });

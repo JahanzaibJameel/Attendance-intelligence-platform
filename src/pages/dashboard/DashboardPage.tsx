@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useQuery } from '@tanstack/react-query';
@@ -24,8 +24,12 @@ import { SearchFilters } from '../../components/search/AdvancedSearch';
 import { useGamification } from '../../hooks/useGamification';
 import { UserLevelDisplay, StreakDisplay, PointsDisplay } from '../../components/gamification/GamificationProvider';
 import { AnalyticsDashboard } from '../../components/analytics/AdvancedAnalytics';
-import { demoData, allStudents, allClasses } from '../../services/demoData';
+import { demoData, getDemoDataSnapshot } from '../../services/demoData';
 import { summarizeAttendance } from '../../services/queryUtils';
+import { downloadCsv } from '../../utils/csv';
+import { AccessibleDialog } from '../../components/ui/AccessibleDialog';
+import { demoQueryKeys } from '../../hooks/useDemoData';
+import { QueryErrorState } from '../../components/ui/QueryErrorState';
 
 // Types
 interface KPICard {
@@ -65,24 +69,26 @@ const fetchDashboardStats = async (): Promise<{
   activeClasses: number;
 }> => {
   await new Promise((r) => setTimeout(r, 400));
-  const total = allStudents.length;
-  const attendanceRate = total ? Math.round(allStudents.reduce((a, s) => a + s.attendanceRate, 0) / total) : 0;
-  const riskStudents = allStudents.filter((s) => s.riskLevel === 'high' || s.riskLevel === 'critical').length;
-  const activeClasses = allClasses.filter((c) => c.status === 'active').length;
+  const { students, classes } = getDemoDataSnapshot();
+  const total = students.length;
+  const attendanceRate = total ? Math.round(students.reduce((a, s) => a + s.attendanceRate, 0) / total) : 0;
+  const riskStudents = students.filter((s) => s.riskLevel === 'high' || s.riskLevel === 'critical').length;
+  const activeClasses = classes.filter((c) => c.status === 'active').length;
   return { totalStudents: total, attendanceRate, riskStudents, activeClasses };
 };
 
 const fetchRecentActivity = async (): Promise<RecentActivity[]> => {
   await new Promise((r) => setTimeout(r, 300));
+  const { students } = getDemoDataSnapshot();
   const corrs = await demoData.listCorrections();
   const alerts = await demoData.listAlerts();
   const items: RecentActivity[] = [];
   corrs.slice(0, 4).forEach((c) => {
-    const s = allStudents.find((x) => x.id === c.studentId);
+    const s = students.find((x) => x.id === c.studentId);
     items.push({ id: c.id, message: (s ? s.name : 'Student') + ' attendance corrected to ' + c.newStatus, time: new Date(c.correctedAt).toLocaleString(), type: 'attendance', metadata: { reason: c.reason } });
   });
   alerts.filter((a) => a.status === 'active').slice(0, 4).forEach((a) => {
-    const s = a.studentId ? allStudents.find((x) => x.id === a.studentId) : undefined;
+    const s = a.studentId ? students.find((x) => x.id === a.studentId) : undefined;
     items.push({ id: a.id, message: (s ? s.name : 'Student') + ' flagged (' + a.evidence.riskLevel + ' risk, ' + a.evidence.attendance + ')', time: 'recent', type: 'alert', metadata: { classId: a.classId } });
   });
   return items;
@@ -90,9 +96,10 @@ const fetchRecentActivity = async (): Promise<RecentActivity[]> => {
 
 const fetchRiskAlerts = async (): Promise<RiskAlert[]> => {
   await new Promise((r) => setTimeout(r, 400));
+  const { students } = getDemoDataSnapshot();
   const alerts = await demoData.listAlerts();
   return alerts.map((a) => {
-    const s = a.studentId ? allStudents.find((x) => x.id === a.studentId) : undefined;
+    const s = a.studentId ? students.find((x) => x.id === a.studentId) : undefined;
     return {
       id: a.id,
       studentId: a.studentId ?? '',
@@ -106,9 +113,9 @@ const fetchRiskAlerts = async (): Promise<RiskAlert[]> => {
   });
 };
 
-const fetchChartData = async () => {
+const fetchChartData = async (days = 7) => {
   await new Promise((r) => setTimeout(r, 500));
-  const days = 7;
+  const { classes } = getDemoDataSnapshot();
   const dates: string[] = [];
   const today = new Date();
   for (let i = days - 1; i >= 0; i--) {
@@ -116,7 +123,7 @@ const fetchChartData = async () => {
     d.setDate(today.getDate() - i);
     dates.push(d.toISOString().split('T')[0]);
   }
-  const perDay = await Promise.all(dates.map((date) => Promise.all(allClasses.map((c) => demoData.getRegister(c.id, date)))));
+  const perDay = await Promise.all(dates.map((date) => Promise.all(classes.map((c) => demoData.getRegister(c.id, date)))));
   const data = perDay.map((regs) => summarizeAttendance(regs.flat().map((r) => ({ status: r.status }))).rate);
   const labels = dates.map((d) => new Date(d + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' }));
   return {
@@ -128,6 +135,7 @@ const fetchChartData = async () => {
 };
 
 const DashboardPage: React.FC = () => {
+  const { classes } = getDemoDataSnapshot();
   const { userStats, addPoints } = useGamification();
   const navigate = useNavigate();
   const [searchFilters, setSearchFilters] = useState<SearchFilters>({
@@ -139,39 +147,36 @@ const DashboardPage: React.FC = () => {
     riskLevel: 'all' as const,
     attendanceRange: { min: 0, max: 100 }
   });
+  const [chartDays, setChartDays] = useState(7);
+  const [focusedRisk, setFocusedRisk] = useState<RiskAlert | null>(null);
 
   // Fetch data with React Query
-  const { data: stats, isLoading: statsLoading, error: statsError } = useQuery({
-    queryKey: ['dashboard-stats'],
+  const { data: stats, isLoading: statsLoading, error: statsError, refetch: refetchStats, isFetching: statsFetching } = useQuery({
+    queryKey: demoQueryKeys.dashboardStats,
     queryFn: fetchDashboardStats,
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
-  const { data: activity, isLoading: activityLoading } = useQuery({
-    queryKey: ['recent-activity'],
+  const { data: activity, isLoading: activityLoading, error: activityError, refetch: refetchActivity, isFetching: activityFetching } = useQuery({
+    queryKey: demoQueryKeys.dashboardActivity,
     queryFn: fetchRecentActivity,
     refetchInterval: 30000, // Refresh every 30 seconds
   });
 
-  const { data: riskAlerts, isLoading: risksLoading } = useQuery({
-    queryKey: ['risk-alerts'],
+  const { data: riskAlerts, isLoading: risksLoading, error: risksError, refetch: refetchRisks, isFetching: risksFetching } = useQuery({
+    queryKey: demoQueryKeys.dashboardRiskAlerts,
     queryFn: fetchRiskAlerts,
     refetchInterval: 60000, // Refresh every minute
   });
 
-  const { data: chartData, isLoading: chartLoading } = useQuery({
-    queryKey: ['attendance-chart'],
-    queryFn: fetchChartData,
+  const { data: chartData, isLoading: chartLoading, error: chartError, refetch: refetchChart, isFetching: chartFetching } = useQuery({
+    queryKey: demoQueryKeys.dashboardAttendanceChart(chartDays),
+    queryFn: () => fetchChartData(chartDays),
     staleTime: 10 * 60 * 1000, // 10 minutes
   });
 
-  // Handle errors
-  useEffect(() => {
-    if (statsError) {
-      toast.error('Failed to load dashboard statistics', { description: 'Please try refreshing the page' });
-    }
-  }, [statsError]);
-
+  const dashboardError = statsError ?? activityError ?? risksError ?? chartError;
+  const retryingDashboard = statsFetching || activityFetching || risksFetching || chartFetching;
   // Generate KPI cards
     const kpiCards: KPICard[] = stats ? [
     { title: 'Total Students', value: stats.totalStudents.toLocaleString(), description: 'Enrolled across classes', icon: <Users className="w-5 h-5" />, color: 'blue' },
@@ -180,14 +185,15 @@ const DashboardPage: React.FC = () => {
     { title: 'Active Classes', value: stats.activeClasses, description: 'Across grades', icon: <BookOpen className="w-5 h-5" />, color: 'purple' }
   ] : [];
 
-  const handleExportReport = () => {
-    toast.loading('Generating report...', { description: 'This may take a few seconds' });
-    
-    // Simulate report generation
-    setTimeout(() => {
-      toast.success('Report generated successfully', { description: 'Download will start automatically' });
-      addPoints(10); // Add gamification points
-    }, 2000);
+  const handleExportReport = async () => {
+    try {
+      const rows = await demoData.reportClassSummary();
+      downloadCsv(`attendance-class-summary-${new Date().toISOString().slice(0, 10)}`, rows);
+      toast.success('Report downloaded as CSV');
+      addPoints(10);
+    } catch (error) {
+      toast.error('Could not export the report', { description: error instanceof Error ? error.message : 'Please try again.' });
+    }
   };
 
   const handleMarkAttendance = () => {
@@ -226,6 +232,18 @@ const DashboardPage: React.FC = () => {
     }
   };
 
+  const filteredRiskAlerts = (riskAlerts ?? []).filter((item) => {
+    const term = searchFilters.query.trim().toLowerCase();
+    const matchesText = !term || `${item.studentName} ${item.class} ${item.studentId}`.toLowerCase().includes(term);
+    const classIds = classes.filter((c) => searchFilters.classes.includes(c.id)).map((c) => `${c.grade}-${c.section}`);
+    const matchesClass = !searchFilters.classes.length || classIds.includes(item.class);
+    const matchesStudent = !searchFilters.students.length || searchFilters.students.includes(item.studentId);
+    const matchesRisk = searchFilters.riskLevel === 'all' || item.risk === searchFilters.riskLevel;
+    const attendance = Number.parseFloat(item.attendance);
+    const matchesAttendance = attendance >= searchFilters.attendanceRange.min && attendance <= searchFilters.attendanceRange.max;
+    return matchesText && matchesClass && matchesStudent && matchesRisk && matchesAttendance;
+  });
+
   if (statsLoading || activityLoading || risksLoading) {
     return <DashboardSkeleton />;
   }
@@ -233,6 +251,13 @@ const DashboardPage: React.FC = () => {
   return (
     <AnimatedFade>
       <div className="space-y-6 lg:space-y-8">
+        {dashboardError && (
+          <QueryErrorState
+            error={dashboardError}
+            onRetry={() => { void Promise.all([refetchStats(), refetchActivity(), refetchRisks(), refetchChart()]); }}
+            isRetrying={retryingDashboard}
+          />
+        )}
         {/* Gamification Bar */}
         <AnimatedSlideUp>
           <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 sm:p-6">
@@ -243,6 +268,28 @@ const DashboardPage: React.FC = () => {
             </div>
           </div>
         </AnimatedSlideUp>
+        {focusedRisk && (
+          <AccessibleDialog
+            title={`${focusedRisk.studentName} risk details`}
+            description={`${focusedRisk.class} · ${focusedRisk.attendance} attendance · ${focusedRisk.risk} risk`}
+            onClose={() => setFocusedRisk(null)}
+          >
+            <dl className="grid grid-cols-2 gap-4">
+              <div>
+                <dt className="text-xs text-gray-500 dark:text-gray-400">Risk score</dt>
+                <dd className="mt-1 font-semibold text-gray-900 dark:text-gray-100">{focusedRisk.riskScore}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-gray-500 dark:text-gray-400">Last seen</dt>
+                <dd className="mt-1 font-semibold text-gray-900 dark:text-gray-100">{focusedRisk.lastSeen}</dd>
+              </div>
+            </dl>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setFocusedRisk(null)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 dark:border-gray-600 dark:text-gray-300">Close</button>
+              <button type="button" onClick={() => navigate(`/students/${focusedRisk.studentId}`)} className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700">Open student profile</button>
+            </div>
+          </AccessibleDialog>
+        )}
 
         {/* Page Header */}
         <AnimatedSlideUp delay={0.1}>
@@ -280,16 +327,16 @@ const DashboardPage: React.FC = () => {
             options={{
               placeholder: 'Search students, classes, or activities...',
               showFilters: true,
-              showDateRange: true,
+              showDateRange: false,
               showClassFilter: true,
               showStudentFilter: true,
-              showStatusFilter: true,
+              showStatusFilter: false,
               showRiskFilter: true,
-              showAttendanceRange: false
+              showAttendanceRange: true
             }}
             filters={searchFilters}
             onFiltersChange={setSearchFilters}
-            onSearch={() => {}}
+            onSearch={(query) => setSearchFilters((current) => ({ ...current, query }))}
           />
         </AnimatedSlideUp>
 
@@ -362,11 +409,10 @@ const DashboardPage: React.FC = () => {
                 <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
                   Attendance Trends
                 </h2>
-                <select aria-label="Chart time range" className="px-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 w-full sm:w-auto">
-                  <option>Last 7 days</option>
-                  <option>Last 30 days</option>
-                  <option>Last 90 days</option>
-                  <option>Last year</option>
+                <select aria-label="Chart time range" value={chartDays} onChange={(event) => setChartDays(Number(event.target.value))} className="px-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 w-full sm:w-auto">
+                  <option value={7}>Last 7 days</option>
+                  <option value={30}>Last 30 days</option>
+                  <option value={90}>Last 90 days</option>
                 </select>
               </div>
               {chartLoading ? (
@@ -386,7 +432,7 @@ const DashboardPage: React.FC = () => {
                   <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
                     Recent Activity
                   </h2>
-                  <button className="text-sm text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 hidden sm:inline">
+                  <button onClick={() => navigate('/notifications')} className="text-sm text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 hidden sm:inline">
                     View All
                   </button>
                 </div>
@@ -425,7 +471,7 @@ const DashboardPage: React.FC = () => {
                     <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
                       Risk Alerts
                     </h2>
-                    <button className="text-sm text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 w-full sm:w-auto text-center sm:text-left">
+                    <button onClick={() => navigate('/alerts')} className="text-sm text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 w-full sm:w-auto text-center sm:text-left">
                       View All
                     </button>
                   </div>
@@ -460,7 +506,7 @@ const DashboardPage: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                        {riskAlerts?.map((student, index) => (
+                        {filteredRiskAlerts.map((student, index) => (
                           <motion.tr
                             key={student.id}
                             initial={{ opacity: 0, y: 20 }}
@@ -512,12 +558,15 @@ const DashboardPage: React.FC = () => {
                               <span className="text-sm text-gray-600 dark:text-gray-400">{student.lastSeen}</span>
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
-                              <button onClick={() => navigate('/students/' + student.studentId)} className="text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 transition-colors">
+                              <button onClick={() => setFocusedRisk(student)} className="text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 transition-colors">
                                 View Details
                               </button>
                             </td>
                           </motion.tr>
                         ))}
+                        {filteredRiskAlerts.length === 0 && (
+                          <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-gray-600 dark:text-gray-400">No risk alerts match the selected filters.</td></tr>
+                        )}
                       </tbody>
                     </table>
                   )}

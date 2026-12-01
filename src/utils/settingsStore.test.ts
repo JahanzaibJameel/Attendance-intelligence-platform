@@ -10,6 +10,7 @@ import {
   saveProfile,
   resetProfile,
   DEFAULT_PROFILE,
+  formatStoredDate,
 } from './settingsStore';
 
 beforeEach(() => {
@@ -22,7 +23,7 @@ describe('preferences persistence', () => {
   });
 
   it('round-trips saved preferences', () => {
-    const prefs = { ...DEFAULT_PREFERENCES, weeklyReports: true, language: 'es' as const };
+    const prefs = { ...DEFAULT_PREFERENCES, weeklyReports: true };
     savePreferences(prefs);
     expect(loadPreferences()).toEqual(prefs);
     resetPreferences();
@@ -39,6 +40,13 @@ describe('preferences persistence', () => {
     expect(loadPreferences()).toEqual(DEFAULT_PREFERENCES);
     expect(isPreferences({ foo: 'bar' })).toBe(false);
     expect(isPreferences(DEFAULT_PREFERENCES)).toBe(true);
+  });
+
+  it('formats ISO dates using the persisted date format', () => {
+    savePreferences({ ...DEFAULT_PREFERENCES, dateFormat: 'DD/MM/YYYY' });
+    expect(formatStoredDate('2030-01-05')).toBe('05/01/2030');
+    savePreferences({ ...DEFAULT_PREFERENCES, dateFormat: 'YYYY-MM-DD' });
+    expect(formatStoredDate('2030-01-05')).toBe('2030-01-05');
   });
 });
 

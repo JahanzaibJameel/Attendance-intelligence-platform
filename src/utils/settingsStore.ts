@@ -6,7 +6,7 @@ export interface Preferences {
   emailNotifications: boolean;
   attendanceAlerts: boolean;
   weeklyReports: boolean;
-  language: 'en' | 'es' | 'fr';
+  language: 'en';
   dateFormat: 'MM/DD/YYYY' | 'DD/MM/YYYY' | 'YYYY-MM-DD';
 }
 
@@ -53,7 +53,7 @@ export const isPreferences = (v: unknown): v is Preferences => {
     typeof o.emailNotifications === 'boolean' &&
     typeof o.attendanceAlerts === 'boolean' &&
     typeof o.weeklyReports === 'boolean' &&
-    (o.language === 'en' || o.language === 'es' || o.language === 'fr') &&
+    o.language === 'en' &&
     (o.dateFormat === 'MM/DD/YYYY' || o.dateFormat === 'DD/MM/YYYY' || o.dateFormat === 'YYYY-MM-DD')
   );
 };
@@ -82,3 +82,15 @@ export const validateProfile = (p: Profile): Partial<Record<keyof Profile, strin
 export const loadProfile = (): Profile => safeRead(PROFILE_KEY, DEFAULT_PROFILE, isProfile);
 export const saveProfile = (p: Profile): void => localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
 export const resetProfile = (): void => localStorage.removeItem(PROFILE_KEY);
+
+export const formatStoredDate = (value: string | Date): string => {
+  const date = value instanceof Date ? value : new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return String(value);
+  const preferences = loadPreferences();
+  const year = String(date.getFullYear());
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  if (preferences.dateFormat === 'DD/MM/YYYY') return `${day}/${month}/${year}`;
+  if (preferences.dateFormat === 'YYYY-MM-DD') return `${year}-${month}-${day}`;
+  return `${month}/${day}/${year}`;
+};

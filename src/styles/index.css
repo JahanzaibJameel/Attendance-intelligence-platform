@@ -145,3 +145,39 @@
     opacity: 1;
   }
 }
+
+.print-report-only {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .print-report-only,
+  .print-report-only * {
+    visibility: visible !important;
+  }
+
+  .print-report-only {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 24px;
+    color: #111827;
+    background: #fff;
+  }
+
+  .print-report-only table {
+    border-collapse: collapse;
+  }
+
+  .print-report-only th,
+  .print-report-only td {
+    border: 1px solid #9ca3af;
+    padding: 8px;
+    text-align: left;
+  }
+}

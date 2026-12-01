@@ -37,6 +37,20 @@ const renderAdminShell = (initialPath: string) =>
     </AppProvider>,
   );
 
+const renderAcademicShell = (initialPath: string) =>
+  render(
+    <AppProvider>
+      <MemoryRouter initialEntries={[initialPath]}>
+        <Routes>
+          <Route element={<ProtectedRoute allowedRoles={['admin', 'teacher']} />}>
+            <Route path="/academic" element={<div>Academic Area</div>} />
+          </Route>
+          <Route path="/login" element={<div>Login Screen</div>} />
+        </Routes>
+      </MemoryRouter>
+    </AppProvider>,
+  );
+
 describe('routing guards — navigation', () => {
   it('redirects unauthenticated visitors to /login', () => {
     renderDashboardShell();
@@ -54,6 +68,7 @@ describe('routing guards — navigation', () => {
     seedSession('student');
     renderAdminShell('/admin');
     expect(screen.getByText('Access Denied')).toBeInTheDocument();
+    expect(screen.getByText(/does not protect data or enforce authorization/i)).toBeInTheDocument();
     expect(screen.queryByText('Admin Area')).not.toBeInTheDocument();
   });
 
@@ -61,5 +76,17 @@ describe('routing guards — navigation', () => {
     seedSession('admin');
     renderAdminShell('/admin');
     expect(screen.getByText('Admin Area')).toBeInTheDocument();
+  });
+
+  it('allows either role in an allowedRoles route', () => {
+    seedSession('teacher');
+    renderAcademicShell('/academic');
+    expect(screen.getByText('Academic Area')).toBeInTheDocument();
+  });
+
+  it('blocks a student from an allowedRoles route', () => {
+    seedSession('student');
+    renderAcademicShell('/academic');
+    expect(screen.getByText('Access Denied')).toBeInTheDocument();
   });
 });

@@ -5,17 +5,19 @@ import { useApp } from '../../hooks/useApp';
 interface ProtectedRouteProps {
   children?: React.ReactNode;
   requiredRole?: 'admin' | 'teacher' | 'student';
+  allowedRoles?: Array<'admin' | 'teacher' | 'student'>;
   fallback?: string;
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ 
   children, 
   requiredRole,
+  allowedRoles,
   fallback = '/login'
 }) => {
   const { user, isAuthenticated, isLoading } = useApp();
 
-  // Show loading while checking authentication
+  // Loading state for the browser-local demo session; this is not an auth check.
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -24,13 +26,14 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     );
   }
 
-  // Redirect to login if not authenticated
+  // Redirect when the local demo flag is absent; users can bypass this in the browser.
   if (!isAuthenticated) {
     return <Navigate to={fallback} replace />;
   }
 
-  // Check role-based access if required
-  if (requiredRole && user?.role !== requiredRole) {
+  // Presentation-only role gating; roles are local data and provide no security boundary.
+  const permittedRoles = allowedRoles ?? (requiredRole ? [requiredRole] : undefined);
+  if (permittedRoles && (!user?.role || !permittedRoles.includes(user.role as 'admin' | 'teacher' | 'student'))) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
@@ -38,7 +41,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
             Access Denied
           </h1>
           <p className="text-gray-600 dark:text-gray-400 mb-4">
-            You don't have permission to access this page.
+            This demo page is hidden for your locally stored role. This check does not protect data or enforce authorization.
           </p>
           <button
             onClick={() => window.history.back()}
@@ -66,7 +69,7 @@ export const PublicRoute: React.FC<PublicRouteProps> = ({
 }) => {
   const { isAuthenticated, isLoading } = useApp();
 
-  // Show loading while checking authentication
+  // Loading state for the browser-local demo session; this is not an auth check.
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -75,7 +78,7 @@ export const PublicRoute: React.FC<PublicRouteProps> = ({
     );
   }
 
-  // Redirect to dashboard if already authenticated
+  // Redirect when the local demo flag is present; users can change it in the browser.
   if (isAuthenticated) {
     return <Navigate to={redirectTo} replace />;
   }

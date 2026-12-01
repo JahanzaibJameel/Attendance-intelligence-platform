@@ -28,10 +28,10 @@ export const BulkActionsProvider: React.FC<BulkActionsProviderProps> = ({ childr
 
   const toggleAll = useCallback((ids: string[]) => {
     setSelectedItems(prev => {
-      if (prev.size === ids.length && ids.every(id => prev.has(id))) {
-        return new Set();
+      if (ids.length > 0 && ids.every(id => prev.has(id))) {
+        return new Set(Array.from(prev).filter((id) => !ids.includes(id)));
       }
-      return new Set(ids);
+      return new Set([...prev, ...ids]);
     });
   }, []);
 
@@ -46,8 +46,6 @@ export const BulkActionsProvider: React.FC<BulkActionsProviderProps> = ({ childr
     try {
       await action.action(Array.from(selectedItems));
       clearSelection();
-    } catch (error) {
-      console.error('Bulk action failed:', error);
     } finally {
       setIsExecuting(false);
     }

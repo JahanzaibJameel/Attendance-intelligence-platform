@@ -125,6 +125,8 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
             />
             {filters.query && (
               <button
+                type="button"
+                aria-label="Clear search query"
                 onClick={() => handleFilterChange('query', '')}
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
               >
@@ -136,6 +138,8 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
           {options.showFilters && (
             <button
               onClick={() => setShowFilterPanel(!showFilterPanel)}
+              aria-expanded={showFilterPanel}
+              aria-controls="advanced-search-filter-panel"
               className={`relative px-4 py-2 border rounded-lg transition-colors ${
                 activeFiltersCount > 0
                   ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
@@ -198,6 +202,7 @@ export const AdvancedSearch: React.FC<AdvancedSearchProps> = ({
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
+            id="advanced-search-filter-panel"
             className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-6"
           >
             <div className="flex items-center justify-between mb-6">

@@ -40,6 +40,9 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Bundle budgets
+        run: npm run analyze:bundle
+
       - name: End-to-end smoke tests (Playwright)
         run: |
           npx playwright install --with-deps chromium

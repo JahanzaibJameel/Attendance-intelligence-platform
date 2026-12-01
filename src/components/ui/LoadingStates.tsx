@@ -23,7 +23,7 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
       animate={{ opacity: 1 }}
       className={'flex items-center justify-center ' + className}
     >
-      <Loader2 className={sizeClasses[size] + ' animate-spin'} style={{ color: 'var(--neon-purple)' }} />
+      <Loader2 className={sizeClasses[size] + ' animate-spin text-primary-500'} />
     </motion.div>
   );
 };
@@ -40,13 +40,12 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
   className = ''
 }) => {
   return (
-    <div className={'flex flex-col items-center justify-center space-y-3 p-8 ' + className}>
+    <div role="status" aria-live="polite" className={'flex flex-col items-center justify-center space-y-3 p-8 ' + className}>
       <LoadingSpinner size={size} />
       <motion.p
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="text-sm animate-pulse"
-        style={{ color: 'var(--text-secondary-light)' }}
+        className="text-sm text-surface-600 dark:text-surface-300 animate-pulse"
       >
         {message}
       </motion.p>

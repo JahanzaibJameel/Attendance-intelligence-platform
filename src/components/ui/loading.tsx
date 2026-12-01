@@ -111,11 +111,14 @@ export const TableSkeleton: React.FC<{ rows?: number; className?: string }> = ({
 // Dashboard Skeleton
 export const DashboardSkeleton: React.FC = () => (
   <motion.div
+    role="status"
+    aria-live="polite"
     className="space-y-6 sm:space-y-8"
     initial={{ opacity: 0 }}
     animate={{ opacity: 1 }}
     transition={{ duration: 0.5 }}
   >
+    <span className="sr-only">Loading dashboard data…</span>
     {/* Page Header Skeleton */}
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
       <div className="space-y-2 min-w-0">

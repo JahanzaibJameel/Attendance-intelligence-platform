@@ -24,7 +24,7 @@ The project is a solid, responsive, themed front-end with mock data. The followi
 
 ## P2 — Quality & CI
 
-- Add **Vitest + Testing Library** unit/component tests and **Playwright** end-to-end tests. ✅ *Done (2026-10-11) — 79 unit tests + 520 E2E (incl. viewport-audit) across 6 spec files.*
+- Add **Vitest + Testing Library** unit/component tests and **Playwright** end-to-end tests. ✅ *Done — 100 unit tests pass; the Dec 1, 2026 full Playwright run passed 517 tests with 20 skipped and includes IndexedDB, persistence, reset, preference, avatar, report, Kanban, drill-down, timetable, and accessibility coverage.*
 - Wire a CI pipeline running `npm run lint`, `npm run build`, and tests on every PR. ✅ *Done — `.github/workflows/ci.yml` runs on push/PR.*
 - Enable stricter `tsconfig` options (`noUnusedLocals`/`noUnusedParameters`). The `tsconfig.app.json` referenced in earlier docs has been removed; `tsconfig.json` is the source of truth and `tsconfig.node.json` already enforces stricter flags for config tooling.
 - Add a Lighthouse/perf budget to the pipeline.

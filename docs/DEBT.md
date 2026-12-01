@@ -11,23 +11,19 @@ A candid, running list of debt and inconsistencies. Items are marked **Resolved*
 - **Production sourcemaps disabled** (`vite.config.ts` → `build.sourcemap: false`); no app `.map` files are emitted.
 - **React Router v6 future flags enabled** on `<Router>` (`v7_startTransition`, `v7_relativeSplatPath`) to remove navigation warnings.
 - **Debug logging removed** — deleted `console.log/debug` from `TopNavigation`, `DashboardPage`, and `constants/bulkActions`. The 5 remaining `console.error` calls (error boundary, bulk actions, gamification, PWA install) are intentional real-error logging and were kept.
-- **Env access fixed** — `constants/index.ts` now uses `import.meta.env.VITE_API_URL` (typed in `src/vite-env.d.ts`) instead of `process.env`.
-
+- **Env access fixed before cleanup** — the unused `constants/index.ts` was migrated to typed `import.meta.env` access, then removed after confirming it had no consumers.
 - **Accessibility & CI hardening (2026-10-11):** added `eslint-plugin-jsx-a11y` (recommended ruleset enforced via `--max-warnings 0`, 15 issues fixed); implemented mobile-drawer Escape/focus-trap/focus-restore; added an accessible attendance `progressbar`; labeled login/search/profile controls; added CI `permissions: contents: read` + `concurrency`; extracted a tested pure `buildActiveFilterChips` helper.
-
-## 🔴 Open — duplication (consolidation, low urgency)
-
-- **Two constants modules (both unused):** `constants/index.ts` vs `utils/constants.ts`. Neither is imported by any source file. Consolidate or remove.
-- **Dead toast system (removed 2026-10-17):** `DashboardPage` now uses sonner (`import { toast } from 'sonner'`) like every other page. The unused `toast-functions.ts` / `toast.tsx` / `ToastContainer.tsx` / `hooks/useToast.ts` stack can now be deleted without affecting any consumer.
-- **Orphaned files:** `src/utils/sampleData.ts` (randomized generator, unused) and `src/styles/modern-design-tokens.css` (never imported). Remove or wire.
+- **Phase 1 stabilization (2026-11-29):** fixed `/reports` mobile overflow, repaired responsive Playwright selectors, centralized role-aware navigation and route guards, replaced the hardcoded sidebar identity with AppContext identity, and removed the unsupported Remember Me checkbox.
+- **Dead modules and direct dependencies removed:** deleted unused constants/sample-data modules, the unmounted custom toast stack, the unreferenced utility barrel and its tests, and the unimported modern design-token stylesheet. Removed unused direct dependencies; Workbox remains available transitively through `vite-plugin-pwa`. Kept `@testing-library/dom` because `@testing-library/jest-dom` requires it in the Vitest setup.
+- **TypeScript checks tightened:** `strict`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitReturns`, and `noUncheckedSideEffectImports` are enabled for the app and Vite config projects.
 
 ## 🟠 Open — config / type rigor
 
-- **Stricter `tsc` options not applied.** The effective `tsconfig.json` keeps `noUnusedLocals: false`, so unused symbols are only caught by ESLint. The stricter flags could be enabled if desired.
+- **Further incremental TypeScript hardening:** consider `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` after reviewing/fixing their diagnostics in focused batches. Test files are still excluded from the production `tsc -b` project and rely on Vitest/ESLint checks.
 
 ## 🟢 Ongoing
 
-- **Test coverage breadth** — the current suite covers core behavior; expand as features stabilize. E2E requires a one-time browser download (`npm run e2e:install`).
+- **Test coverage breadth** — the current suite covers core behavior: **100 Vitest tests pass** and the Playwright suite covers IndexedDB persistence, role-aware navigation, responsive layouts, accessibility, report workflows, intervention workflows, avatar storage, and timetable views. Expand coverage as features stabilize. E2E requires a one-time browser download (`npm run e2e:install`).
 - **Accessibility:** runtime axe (Playwright, reduced motion + settle) covers `/login`, `/dashboard` (light + dark), `/students`, `/classes`, `/alerts`, `/settings`, `/profile`, `/teachers`, `/attendance`, `/notifications`, `/analytics`, `/reports`, `/subjects`, `/timetable`, `/users`, and `/academics`, plus the open notifications menu — **0 axe violations of any impact** (critical/serious/contrast remediated; `heading-order`, login `region`/`landmark-one-main`, and the `aria-allowed-role` menubar/`aside` landmark resolved in the 2026-10-12 pass). **WCAG conformance is still not claimed** for un-scanned pages/aspects. `eslint-plugin-jsx-a11y` remains enforced at `--max-warnings 0`.
-- **Performance (remaining):** the entry is optimized — framer-motion moved out of the shell into a lazy `proxy` chunk (entry ≈382 KB → ≈277 KB transfer) and `/login` is framer-free. Remaining: framer-motion still loads on authenticated pages, and there is no idle route prefetch. The `color-contrast` palette pass has been completed and is now enforced. Measured Lighthouse (`/login`, mobile): Perf 89, A11y 88, LCP 2509 ms, CLS 0.00, TBT 0 ms, transfer ≈110 KB; INP not available from Lighthouse.
+- **Performance (remaining):** Framer Motion remains outside the entry in a lazy `proxy` chunk and `/login` is framer-free. The current entry is 328 KB raw / 100 KB gzip, within the enforced budget. Further reduction would target the signed-in route bundle; there is no idle route prefetch. The `color-contrast` palette pass has been completed and is now enforced. Measured Lighthouse (`/login`, mobile): Perf 89, A11y 88, LCP 2509 ms, CLS 0.00, TBT 0 ms, transfer ≈110 KB; INP not available from Lighthouse.
 - **Doc accuracy** — keep README/docs in sync with every behavior change.

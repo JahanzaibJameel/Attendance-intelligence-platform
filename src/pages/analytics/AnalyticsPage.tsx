@@ -1,8 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, TrendingUp, Users, CheckCircle, Clock, XCircle } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { CalendarDays, TrendingUp, Users, CheckCircle, Clock, XCircle, ChevronRight, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { AnimatedFade } from '../../components/ui/animations';
-import { demoData, allClasses } from '../../services/demoData';
+import { demoData, getDemoDataSnapshot } from '../../services/demoData';
 import { summarizeAttendance, summarizeByClass } from '../../services/queryUtils';
+import { demoQueryKeys, useDemoDataQuery } from '../../hooks/useDemoData';
+import { QueryErrorState } from '../../components/ui/QueryErrorState';
 
 const isoDays = (n: number): string[] => {
   const out: string[] = [];
@@ -16,48 +19,55 @@ const isoDays = (n: number): string[] => {
 };
 
 const AnalyticsPage: React.FC = () => {
+  const classes = useMemo(() => getDemoDataSnapshot().classes, []);
+  const navigate = useNavigate();
   const [classFilter, setClassFilter] = useState('all');
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [loading, setLoading] = useState(true);
-  const [summary, setSummary] = useState(() => summarizeAttendance([]));
-  const [byClass, setByClass] = useState<Record<string, ReturnType<typeof summarizeAttendance>>>({});
-  const [trend, setTrend] = useState<Array<{ date: string; rate: number; marked: number }>>([]);
+  const [drillDown, setDrillDown] = useState<{ kind: 'class'; classId: string } | { kind: 'date'; date: string } | null>(null);
 
-  const scopeIds = useMemo(() => (classFilter === 'all' ? allClasses.map((c) => c.id) : [classFilter]), [classFilter]);
+  const scopeIds = useMemo(() => (classFilter === 'all' ? classes.map((c) => c.id) : [classFilter]), [classFilter, classes]);
+  const analyticsQuery = useDemoDataQuery(demoQueryKeys.analytics(classFilter, date), async () => {
+    const dayRegisters = await Promise.all(scopeIds.map((classId) => demoData.getRegister(classId, date)));
+    const dayRecords = dayRegisters.flat().map((record) => ({ classId: record.student.classId, status: record.status }));
+    const summary = summarizeAttendance(dayRecords.map((record) => ({ status: record.status })));
+    const byClass = summarizeByClass(dayRecords);
+    const days = isoDays(7);
+    const registersByDay = await Promise.all(
+      days.map((day) => Promise.all(scopeIds.map((classId) => demoData.getRegister(classId, day)))),
+    );
+    const trend = days.map((day, index) => {
+      const dailySummary = summarizeAttendance(registersByDay[index].flat().map((record) => ({ status: record.status })));
+      return { date: day, rate: dailySummary.rate, marked: dailySummary.marked };
+    });
+    return { summary, byClass, trend };
+  });
+  const summary = analyticsQuery.data?.summary ?? summarizeAttendance([]);
+  const byClass = analyticsQuery.data?.byClass ?? {};
+  const trend = analyticsQuery.data?.trend ?? [];
+  const loading = analyticsQuery.isLoading;
+  const drilldownQuery = useDemoDataQuery(
+    demoQueryKeys.analyticsDrilldown(drillDown, date, classFilter),
+    async () => {
+      if (!drillDown) return [];
+      const classIds = drillDown.kind === 'class' ? [drillDown.classId] : scopeIds;
+      const selectedDate = drillDown.kind === 'date' ? drillDown.date : date;
+      const registers = await Promise.all(classIds.map((classId) => demoData.getRegister(classId, selectedDate)));
+      return registers.flat();
+    },
+  );
+  const drillRows = drilldownQuery.data ?? [];
   const classLabel = (id: string) => {
-    const c = allClasses.find((x) => x.id === id);
+    const c = classes.find((x) => x.id === id);
     return c ? `${c.grade}-${c.section}` : id;
   };
 
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      const dayRegs = await Promise.all(scopeIds.map((cid) => demoData.getRegister(cid, date)));
-      const dayRecords = dayRegs.flat().map((r) => ({ classId: r.student.classId, status: r.status }));
-      const sum = summarizeAttendance(dayRecords.map((r) => ({ status: r.status })));
-      const byC = summarizeByClass(dayRecords);
+  const openDrillDown = (selection: { kind: 'class'; classId: string } | { kind: 'date'; date: string }) => {
+    setDrillDown(selection);
+  };
 
-      const days = isoDays(7);
-      const perDay = await Promise.all(
-        days.map((d) => Promise.all(scopeIds.map((cid) => demoData.getRegister(cid, d)))),
-      );
-      const t = days.map((d, i) => {
-        const s = summarizeAttendance(perDay[i].flat().map((r) => ({ status: r.status })));
-        return { date: d, rate: s.rate, marked: s.marked };
-      });
-
-      if (active) {
-        setSummary(sum);
-        setByClass(byC);
-        setTrend(t);
-        setLoading(false);
-      }
-    };
-    load();
-    return () => {
-      active = false;
-    };
-  }, [scopeIds, date]);
+  const closeDrillDown = () => {
+    setDrillDown(null);
+  };
 
   const statusBars = [
     { label: 'Present', value: summary.present, tone: 'bg-green-500', icon: CheckCircle },
@@ -79,19 +89,21 @@ const AnalyticsPage: React.FC = () => {
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
             <div className="flex items-center gap-2">
               <label htmlFor="an-class" className="text-sm text-gray-600 dark:text-gray-400">Class</label>
-              <select id="an-class" value={classFilter} onChange={(e) => { setLoading(true); setClassFilter(e.target.value); }} className="px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-700 dark:text-gray-300">
+              <select id="an-class" value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-700 dark:text-gray-300">
                 <option value="all">All classes</option>
-                {allClasses.map((c) => (
+                {classes.map((c) => (
                   <option key={c.id} value={c.id}>Grade {c.grade}-{c.section}</option>
                 ))}
               </select>
             </div>
             <div className="flex items-center gap-2">
               <CalendarDays className="w-4 h-4 text-gray-400" aria-hidden="true" />
-              <input type="date" aria-label="Report date" value={date} onChange={(e) => { setLoading(true); setDate(e.target.value); }} className="px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-700 dark:text-gray-300" />
+              <input type="date" aria-label="Report date" value={date} onChange={(e) => setDate(e.target.value)} className="px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-700 dark:text-gray-300" />
             </div>
           </div>
         </div>
+
+        {analyticsQuery.error && <QueryErrorState error={analyticsQuery.error} onRetry={() => { void analyticsQuery.refetch(); }} isRetrying={analyticsQuery.isFetching} />}
 
         {/* KPIs */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -149,12 +161,20 @@ const AnalyticsPage: React.FC = () => {
             ) : (
               <ul className="space-y-3">
                 {trend.map((t) => (
-                  <li key={t.date} className="flex items-center gap-3">
+                  <li key={t.date}>
+                    <button
+                      type="button"
+                      aria-label={`Attendance on ${t.date}`}
+                      onClick={() => openDrillDown({ kind: 'date', date: t.date })}
+                      className="flex w-full items-center gap-3 rounded-lg px-1 py-1 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+                    >
                     <span className="w-24 text-xs text-gray-600 dark:text-gray-400 shrink-0">{t.date.slice(5)}</span>
                     <div className="flex-1 h-2 bg-gray-200 dark:bg-gray-600 rounded-full" role="progressbar" aria-label={`Attendance on ${t.date}`} aria-valuenow={t.rate} aria-valuemin={0} aria-valuemax={100}>
                       <div className="bg-primary-500 h-2 rounded-full" style={{ width: `${t.rate}%` }} />
                     </div>
                     <span className="w-10 text-right text-sm text-gray-700 dark:text-gray-300">{t.rate}%</span>
+                    <ChevronRight className="h-4 w-4 text-gray-400" aria-hidden="true" />
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -183,7 +203,11 @@ const AnalyticsPage: React.FC = () => {
                   <tr><td colSpan={6} className="px-6 py-8 text-center text-gray-600 dark:text-gray-400">No data for this selection.</td></tr>
                 ) : (
                   Object.entries(byClass).map(([cid, s]) => (
-                    <tr key={cid} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+                    <tr
+                      key={cid}
+                      onClick={() => openDrillDown({ kind: 'class', classId: cid })}
+                      className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800"
+                    >
                       <td className="px-3 sm:px-6 py-4 text-sm font-medium text-gray-900 dark:text-gray-100">{classLabel(cid)}</td>
                       <td className="px-3 sm:px-6 py-4 text-sm text-gray-700 dark:text-gray-300">{s.marked}</td>
                       <td className="px-3 sm:px-6 py-4 text-sm text-green-700 dark:text-green-400">{s.present}</td>
@@ -197,6 +221,48 @@ const AnalyticsPage: React.FC = () => {
             </table>
           </div>
         </div>
+
+        {drillDown && (
+          <div className="fixed inset-0 z-[70]" role="presentation">
+            <button type="button" aria-label="Close analytics drill-down" onClick={closeDrillDown} className="absolute inset-0 bg-black/40" />
+            <aside
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="analytics-drilldown-title"
+              className="absolute right-0 top-0 h-full w-full max-w-md overflow-y-auto border-l border-gray-200 bg-white p-5 shadow-xl dark:border-gray-700 dark:bg-gray-900"
+            >
+              <div className="mb-5 flex items-start justify-between gap-3">
+                <div>
+                  <h2 id="analytics-drilldown-title" className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                    {drillDown.kind === 'class' ? `Grade ${classLabel(drillDown.classId)} drill-down` : `Attendance on ${drillDown.date}`}
+                  </h2>
+                  <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">{drillRows.length} student records</p>
+                </div>
+                <button type="button" aria-label="Close analytics details" onClick={closeDrillDown} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800">
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+              {drillRows.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-gray-300 p-8 text-center text-sm text-gray-600 dark:border-gray-700 dark:text-gray-400">No student records for this selection.</p>
+              ) : (
+                <ul className="divide-y divide-gray-200 dark:divide-gray-800">
+                  {drillRows.map(({ student, status }) => (
+                    <li key={student.id} className="flex items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{student.name}</p>
+                        <p className="text-xs text-gray-600 dark:text-gray-400">{student.rollNumber}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="capitalize text-sm text-gray-700 dark:text-gray-300">{status}</span>
+                        <button type="button" onClick={() => navigate(`/students/${student.id}`)} className="rounded-lg border border-gray-300 px-2 py-1 text-xs text-primary-700 dark:border-gray-700 dark:text-primary-300">View</button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </aside>
+          </div>
+        )}
       </div>
     </AnimatedFade>
   );

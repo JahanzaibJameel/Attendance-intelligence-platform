@@ -7,8 +7,8 @@ interface AppProviderProps {
   children: ReactNode;
 }
 
-// Read persisted session synchronously so routing guards have the correct
-// auth state on the very first render (avoids a redirect race on deep links / refresh).
+// Read the demo session synchronously so route visibility is stable on the
+// first render. This browser-local state is not authentication or authorization.
 const readStoredUser = (): User | null => {
   try {
     const stored = localStorage.getItem('user');
@@ -22,7 +22,7 @@ const readStoredAuth = (): boolean => {
   return localStorage.getItem('isAuthenticated') === 'true';
 };
 
-// Demo users for testing
+// Non-secure demo credentials for UI walkthroughs only; never use for access control.
 const demoUsers: Record<string, { password: string; user: User }> = {
   'admin@example.com': {
     password: '123456',

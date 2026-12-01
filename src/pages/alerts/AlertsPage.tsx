@@ -1,48 +1,51 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Bell, ShieldCheck, Check, X, Eye } from 'lucide-react';
 import { AnimatedFade } from '../../components/ui/animations';
 import { toast } from 'sonner';
 import { demoData } from '../../services/demoData';
 import type { AlertStatus, DerivedAlert } from '../../services/demoData';
+import { StatusBadge, type StatusBadgeTone } from '../../components/ui/StatusBadge';
+import { demoQueryKeys, useDemoDataMutation, useDemoDataQuery } from '../../hooks/useDemoData';
+import { QueryErrorState } from '../../components/ui/QueryErrorState';
+import { LoadingState } from '../../components/ui/LoadingStates';
 
-const severityTone: Record<DerivedAlert['severity'], string> = {
-  high: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
-  medium: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300',
-  low: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
+const severityBadgeTone: Record<DerivedAlert['severity'], StatusBadgeTone> = {
+  high: 'danger',
+  medium: 'warning',
+  low: 'neutral',
 };
-
-const statusTone: Record<AlertStatus, string> = {
-  active: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
-  acknowledged: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
-  dismissed: 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-400',
+const alertStatusBadgeTone: Record<AlertStatus, StatusBadgeTone> = {
+  active: 'info',
+  acknowledged: 'success',
+  dismissed: 'neutral',
 };
 
 const AlertsPage: React.FC = () => {
   const navigate = useNavigate();
-  const [alerts, setAlerts] = useState<DerivedAlert[] | null>(null);
+  const alertsQuery = useDemoDataQuery(demoQueryKeys.alerts, () => demoData.listAlerts());
+  const alerts = useMemo(() => alertsQuery.data ?? [], [alertsQuery.data]);
+  const setAlertStatusMutation = useDemoDataMutation(
+    ({ id, status }: { id: string; status: AlertStatus }) => demoData.setAlertStatus(id, status),
+    [demoQueryKeys.alerts, demoQueryKeys.dashboardRiskAlerts, demoQueryKeys.dashboardActivity],
+  );
+  const acknowledgeAllMutation = useDemoDataMutation(() => demoData.setAllAlertsStatus('acknowledged'), [demoQueryKeys.alerts, demoQueryKeys.dashboardRiskAlerts, demoQueryKeys.dashboardActivity]);
   const [query, setQuery] = useState('');
   const [severity, setSeverity] = useState('all');
   const [status, setStatus] = useState('all');
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  const refresh = () => {
-    let active = true;
-    demoData.listAlerts().then((a) => active && setAlerts(a));
-    return () => {
-      active = false;
-    };
-  };
-  useEffect(() => refresh(), []);
-
   const setStatusFor = async (id: string, next: AlertStatus) => {
-    await demoData.setAlertStatus(id, next);
-    setAlerts((cur) => (cur ?? []).map((a) => (a.id === id ? { ...a, status: next } : a)));
-    toast.success(next === 'dismissed' ? 'Alert dismissed' : next === 'acknowledged' ? 'Alert acknowledged' : 'Alert reactivated', { description: 'Demo session only.' });
+    try {
+      await setAlertStatusMutation.mutateAsync({ id, status: next });
+      toast.success(next === 'dismissed' ? 'Alert dismissed' : next === 'acknowledged' ? 'Alert acknowledged' : 'Alert reactivated', { description: 'Status persists locally in this browser.' });
+    } catch (error) {
+      toast.error('Could not update alert', { description: error instanceof Error ? error.message : 'Please try again.' });
+    }
   };
 
   const counts = useMemo(() => {
-    const list = alerts ?? [];
+    const list = alerts;
     return {
       total: list.length,
       active: list.filter((a) => a.status === 'active').length,
@@ -54,7 +57,7 @@ const AlertsPage: React.FC = () => {
 
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return (alerts ?? []).filter((a) => {
+    return alerts.filter((a) => {
       if (term && !`${a.title} ${a.message}`.toLowerCase().includes(term)) return false;
       if (severity !== 'all' && a.severity !== severity) return false;
       if (status !== 'all' && a.status !== status) return false;
@@ -74,7 +77,21 @@ const AlertsPage: React.FC = () => {
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
             <button
-              onClick={async () => { await demoData.setAllAlertsStatus('acknowledged'); refresh(); toast.success('All alerts acknowledged (demo).'); }}
+              onClick={() => navigate('/interventions')}
+              className="w-full sm:w-auto px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-sm inline-flex items-center justify-center gap-2"
+            >
+              Open interventions
+            </button>
+            <button
+              onClick={async () => {
+                try {
+                  await acknowledgeAllMutation.mutateAsync(undefined);
+                  toast.success('All alerts acknowledged (demo).');
+                } catch (error) {
+                  toast.error('Could not acknowledge alerts', { description: error instanceof Error ? error.message : 'Please try again.' });
+                }
+              }}
+              disabled={acknowledgeAllMutation.isPending}
               className="w-full sm:w-auto px-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 text-sm inline-flex items-center justify-center gap-2"
             >
               <ShieldCheck className="w-4 h-4" aria-hidden="true" /> Acknowledge all
@@ -122,22 +139,23 @@ const AlertsPage: React.FC = () => {
         </div>
 
         <div className="space-y-3">
-          {alerts === null && <div className="p-12 text-center text-gray-600 dark:text-gray-400">Loading alerts…</div>}
-          {alerts !== null && visible.length === 0 && (
+          {alertsQuery.isLoading && <LoadingState message="Loading alerts…" className="p-12" />}
+          {alertsQuery.error && <QueryErrorState error={alertsQuery.error} onRetry={() => { void alertsQuery.refetch(); }} isRetrying={alertsQuery.isFetching} />}
+          {!alertsQuery.isLoading && !alertsQuery.error && visible.length === 0 && (
             <div className="p-12 text-center text-gray-600 dark:text-gray-400">
               <Bell className="w-10 h-10 mx-auto mb-3 text-gray-400" aria-hidden="true" />
               No alerts match your filters.
             </div>
           )}
-          {alerts !== null && visible.map((a) => {
+          {!alertsQuery.isLoading && !alertsQuery.error && visible.map((a) => {
             const isOpen = expanded === a.id;
             return (
               <div key={a.id} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${severityTone[a.severity]}`}>{a.severity}</span>
-                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${statusTone[a.status]}`}>{a.status}</span>
+                      <StatusBadge tone={severityBadgeTone[a.severity]}>{a.severity}</StatusBadge>
+                      <StatusBadge tone={alertStatusBadgeTone[a.status]}>{a.status}</StatusBadge>
                     </div>
                     <h2 className="mt-2 text-base font-semibold text-gray-900 dark:text-gray-100">{a.title}</h2>
                     <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{a.message}</p>
@@ -165,6 +183,9 @@ const AlertsPage: React.FC = () => {
                       <div className="col-span-2 sm:col-span-4">
                         <button onClick={() => navigate(`/students/${a.studentId}`)} className="text-primary-600 dark:text-primary-400 hover:underline text-sm">
                           Open student profile
+                        </button>
+                        <button onClick={() => navigate(`/interventions?alert=${encodeURIComponent(a.id)}`)} className="ml-4 text-primary-600 dark:text-primary-400 hover:underline text-sm">
+                          Create follow-up
                         </button>
                       </div>
                     )}

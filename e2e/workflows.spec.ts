@@ -95,6 +95,7 @@ test.describe('core workflows (demo data-service)', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/timetable');
     await expect(page.getByRole('heading', { name: 'Timetable' })).toBeVisible();
+    await page.getByLabel('Layout').selectOption('list');
     await expect.poll(async () => page.getByRole('row').count()).toBeGreaterThan(1);
   });
 
@@ -189,6 +190,24 @@ test.describe('core workflows (demo data-service)', () => {
     await expect(page.getByText('Access Denied')).toBeVisible();
   });
 
+  test('role-aware navigation: a teacher sees academic routes but not admin-only routes', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('user', JSON.stringify({ name: 'Teacher User', email: 'teacher@example.com', role: 'teacher' }));
+      localStorage.setItem('isAuthenticated', 'true');
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/dashboard');
+
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    await expect(nav.getByRole('link', { name: 'Attendance' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Reports' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Users' })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Academics' })).toHaveCount(0);
+
+    await nav.getByRole('link', { name: 'Attendance' }).click();
+    await expect(page).toHaveURL(/\/attendance$/);
+  });
+
   test('dashboard KPI total matches the students directory count', async ({ page }) => {
     await seedAdminSession(page);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -236,6 +255,7 @@ test.describe('core workflows (demo data-service)', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/timetable?class=class_10a');
     await expect(page.getByRole('heading', { name: 'Timetable' })).toBeVisible();
+    await page.getByLabel('Layout').selectOption('list');
     await expect.poll(async () => page.getByRole('row').count()).toBeGreaterThan(1);
 
     await page.getByRole('button', { name: /add lesson/i }).click();

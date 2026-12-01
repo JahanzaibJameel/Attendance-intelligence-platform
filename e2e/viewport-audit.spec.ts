@@ -53,8 +53,8 @@ const checkNoPageOverflow = async (page: import('@playwright/test').Page) => {
 };
 
 const checkHeaderMainVisible = async (page: import('@playwright/test').Page) => {
-  await expect(page.locator('header')).toBeVisible();
-  await expect(page.locator('main')).toBeVisible();
+  await expect(page.getByRole('banner')).toBeVisible();
+  await expect(page.getByRole('main')).toBeVisible();
 };
 
 const checkInputsFitViewport = async (page: import('@playwright/test').Page) => {
@@ -75,6 +75,7 @@ const checkTableContainers = async (page: import('@playwright/test').Page) => {
   const count = await tables.count();
   for (let i = 0; i < count; i++) {
     const table = tables.nth(i);
+    if (!(await table.isVisible())) continue;
     const parent = table.locator('..');
     const parentClass = await parent.getAttribute('class') ?? '';
     if (parentClass.includes('overflow-x-auto')) {

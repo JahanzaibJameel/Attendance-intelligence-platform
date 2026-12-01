@@ -50,8 +50,8 @@ test.describe('Responsive regression audit', () => {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await loginAndNavigate(page, pageInfo.path);
 
-        await expect(page.locator('header')).toBeVisible();
-        await expect(page.locator('main')).toBeVisible();
+        await expect(page.getByRole('banner')).toBeVisible();
+        await expect(page.getByRole('main')).toBeVisible();
       });
     }
   }
@@ -102,12 +102,12 @@ test.describe('Responsive regression audit', () => {
   });
 
   test.describe('Tables on mobile', () => {
-    test('Students table scrollable on mobile', async ({ page }) => {
+    test('Students page displays mobile cards on mobile', async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 667 });
       await loginAndNavigate(page, '/students');
 
-      const tableContainer = page.locator('.overflow-x-auto').first();
-      await expect(tableContainer).toBeVisible();
+      await expect(page.getByRole('table')).toBeHidden();
+      await expect(page.getByRole('checkbox', { name: /^Select / }).first()).toBeVisible();
     });
 
     test('Risk alerts table scrollable on mobile', async ({ page }) => {

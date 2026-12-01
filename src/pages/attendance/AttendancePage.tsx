@@ -1,11 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Save, CheckCheck, CalendarDays, FileEdit } from 'lucide-react';
 import { AnimatedFade, AnimatedSlideUp } from '../../components/ui/animations';
 import { toast } from 'sonner';
-import { demoData, allClasses, type AttendanceCorrection } from '../../services/demoData';
+import { demoData, getDemoDataSnapshot, type AttendanceCorrection } from '../../services/demoData';
 import { summarizeAttendance } from '../../services/queryUtils';
 import type { AttendanceStatus, Student } from '../../types';
+import { demoQueryKeys, useDemoDataMutation, useDemoDataQuery } from '../../hooks/useDemoData';
+import { QueryErrorState } from '../../components/ui/QueryErrorState';
+import { LoadingState } from '../../components/ui/LoadingStates';
 
 const STATUSES: AttendanceStatus[] = ['present', 'absent', 'late', 'excused'];
 const statusLabel: Record<string, string> = { present: 'Present', absent: 'Absent', late: 'Late', excused: 'Excused' };
@@ -21,49 +24,43 @@ interface Row {
 }
 
 const AttendancePage: React.FC = () => {
+  const { classes } = getDemoDataSnapshot();
   const [params, setParams] = useSearchParams();
-  const initialClass = params.get('class') ?? (allClasses[0]?.id ?? '');
+  const initialClass = params.get('class') ?? (classes[0]?.id ?? '');
   const [classId, setClassId] = useState(initialClass);
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [saving, setSaving] = useState(false);
+  const registerQuery = useDemoDataQuery(
+    demoQueryKeys.register(classId, date),
+    () => classId ? demoData.getRegister(classId, date) : Promise.resolve(null),
+  );
+  const correctionsQuery = useDemoDataQuery(demoQueryKeys.corrections, () => demoData.listCorrections());
+  const [rowsDraft, setRowsDraft] = useState<Row[] | null>(null);
+  const rows = rowsDraft ?? registerQuery.data ?? null;
   const [correcting, setCorrecting] = useState<string | null>(null);
   const [corrStatus, setCorrStatus] = useState<AttendanceStatus>('present');
   const [corrReason, setCorrReason] = useState('');
   const [corrError, setCorrError] = useState('');
-  const [corrections, setCorrections] = useState<AttendanceCorrection[]>([]);
-
-  const loadCorrections = () => {
-    let active = true;
-    demoData.listCorrections().then((c) => active && setCorrections(c));
-    return () => {
-      active = false;
-    };
-  };
-
-  useEffect(() => {
-    loadCorrections();
-  }, []);
-
-  const load = useCallback(() => {
-    if (!classId) {
-      setRows(null);
-      return;
-    }
-    let active = true;
-    demoData.getRegister(classId, date).then((reg) => {
-      if (active) setRows(reg);
-    });
-    return () => {
-      active = false;
-    };
-  }, [classId, date]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const corrections: AttendanceCorrection[] = correctionsQuery.data ?? [];
+  const loadError = registerQuery.error ?? correctionsQuery.error;
+  const saveRegisterMutation = useDemoDataMutation(
+    ({ classId: targetClassId, date: targetDate, entries }: {
+      classId: string;
+      date: string;
+      entries: Array<{ studentId: string; status: AttendanceStatus }>;
+    }) => demoData.saveRegister(targetClassId, targetDate, entries),
+    [demoQueryKeys.register(classId, date), demoQueryKeys.analyticsRoot, demoQueryKeys.dashboard],
+  );
+  const correctAttendanceMutation = useDemoDataMutation(
+    ({ studentId, status, reason }: {
+      studentId: string;
+      status: AttendanceStatus;
+      reason: string;
+    }) => demoData.correctAttendance(classId, date, studentId, status, reason),
+    [demoQueryKeys.register(classId, date), demoQueryKeys.corrections, demoQueryKeys.analyticsRoot, demoQueryKeys.dashboard],
+  );
 
   const onClassChange = (id: string) => {
+    setRowsDraft(null);
     setClassId(id);
     const next = new URLSearchParams(params);
     next.set('class', id);
@@ -71,9 +68,9 @@ const AttendancePage: React.FC = () => {
   };
 
   const setStatus = (studentId: string, status: AttendanceStatus) =>
-    setRows((rs) => (rs ?? []).map((r) => (r.student.id === studentId ? { ...r, status } : r)));
+    setRowsDraft((rowsDraft ?? registerQuery.data ?? []).map((r) => (r.student.id === studentId ? { ...r, status } : r)));
 
-  const markAllPresent = () => setRows((rs) => (rs ?? []).map((r) => ({ ...r, status: 'present' })));
+  const markAllPresent = () => setRowsDraft((rowsDraft ?? registerQuery.data ?? []).map((r) => ({ ...r, status: 'present' })));
 
   const summary = useMemo(() => (rows ? summarizeAttendance(rows.map((r) => ({ status: r.status }))) : null), [rows]);
 
@@ -83,26 +80,32 @@ const AttendancePage: React.FC = () => {
       setCorrError('A reason is required for a correction.');
       return;
     }
-    const res = await demoData.correctAttendance(classId, date, studentId, corrStatus, corrReason.trim());
-    if (!res.ok) {
-      setCorrError(res.error || 'Could not save the correction.');
-      return;
+    try {
+      const res = await correctAttendanceMutation.mutateAsync({ studentId, status: corrStatus, reason: corrReason.trim() });
+      if (!res.ok) {
+        setCorrError(res.error || 'Could not save the correction.');
+        return;
+      }
+      toast.success('Attendance corrected', { description: 'Previous status: ' + (res.reason ?? '—') + '. Demo audit entry recorded (not immutable).' });
+      setCorrecting(null);
+      setCorrReason('');
+      setRowsDraft(null);
+    } catch (error) {
+      setCorrError(error instanceof Error ? error.message : 'Could not save the correction.');
     }
-    toast.success('Attendance corrected', { description: 'Previous status: ' + (res.reason ?? '—') + '. Demo audit entry recorded (not immutable).' });
-    setCorrecting(null);
-    setCorrReason('');
-    load();
-    loadCorrections();
   };
 
   const save = async () => {
     if (!rows) return;
-    setSaving(true);
     try {
-      await demoData.saveRegister(classId, date, rows.map((r) => ({ studentId: r.student.id, status: r.status })));
-      toast.success('Attendance saved', { description: `Register for ${date} stored for this session (demo — not persisted).` });
-    } finally {
-      setSaving(false);
+      await saveRegisterMutation.mutateAsync({
+        classId,
+        date,
+        entries: rows.map((r) => ({ studentId: r.student.id, status: r.status })),
+      });
+      toast.success('Attendance saved', { description: `Register for ${date} persists locally in this browser.` });
+    } catch (error) {
+      toast.error('Could not save attendance', { description: error instanceof Error ? error.message : 'Please try again.' });
     }
   };
 
@@ -123,7 +126,7 @@ const AttendancePage: React.FC = () => {
                 Class
               </label>
               <select id="att-class" value={classId} onChange={(e) => onClassChange(e.target.value)} className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100">
-                {allClasses.map((c) => (
+                {classes.map((c) => (
                   <option key={c.id} value={c.id}>
                     Grade {c.grade}-{c.section}
                   </option>
@@ -134,14 +137,14 @@ const AttendancePage: React.FC = () => {
               <label htmlFor="att-date" className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1 inline-flex items-center gap-1">
                 <CalendarDays className="w-4 h-4" aria-hidden="true" /> Date
               </label>
-              <input id="att-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100" />
+              <input id="att-date" type="date" value={date} onChange={(e) => { setRowsDraft(null); setDate(e.target.value); }} className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-100" />
             </div>
             <div className="flex items-center gap-2 sm:ml-auto">
               <button onClick={markAllPresent} className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 inline-flex items-center gap-2">
                 <CheckCheck className="w-4 h-4" aria-hidden="true" /> Mark all present
               </button>
-              <button onClick={save} disabled={!rows || saving} className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 inline-flex items-center gap-2">
-                <Save className="w-4 h-4" aria-hidden="true" /> {saving ? 'Saving…' : 'Save attendance'}
+              <button onClick={save} disabled={!rows || saveRegisterMutation.isPending} className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 inline-flex items-center gap-2">
+                <Save className="w-4 h-4" aria-hidden="true" /> {saveRegisterMutation.isPending ? 'Saving…' : 'Save attendance'}
               </button>
             </div>
           </div>
@@ -170,13 +173,22 @@ const AttendancePage: React.FC = () => {
 
         <AnimatedSlideUp delay={0.15}>
           <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden">
-            {rows === null && (
+            {loadError && (
+              <QueryErrorState
+                error={loadError}
+                onRetry={() => { void Promise.all([registerQuery.refetch(), correctionsQuery.refetch()]); }}
+                isRetrying={registerQuery.isFetching || correctionsQuery.isFetching}
+                className="m-4"
+              />
+            )}
+            {registerQuery.isLoading && <LoadingState message="Loading attendance register…" className="p-12" />}
+            {!registerQuery.isLoading && rows === null && (
               <div className="p-12 text-center text-gray-600 dark:text-gray-400">Select a class to load its register.</div>
             )}
-            {rows !== null && rows.length === 0 && (
+            {!registerQuery.isLoading && rows !== null && rows.length === 0 && (
               <div className="p-12 text-center text-gray-600 dark:text-gray-400">No students in this class.</div>
             )}
-            {rows !== null && rows.length > 0 && (
+            {!registerQuery.isLoading && rows !== null && rows.length > 0 && (
               <ul className="divide-y divide-gray-200 dark:divide-gray-800">
                 {rows.map((r) => (
                   <li key={r.student.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4">
